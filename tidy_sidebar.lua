@@ -524,7 +524,7 @@ function M.setup(opts)
     category = "Session",
     keywords = "tidy organize sidebar group sort workspace 整理 侧边栏 归类",
     args = {
-      mode = "string",
+      mode = "string?",
     },
     run = function(ctx, args)
       local current_sid = (ctx and ctx.session_id) or rex.session_id

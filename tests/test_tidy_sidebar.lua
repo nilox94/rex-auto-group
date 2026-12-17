@@ -341,6 +341,7 @@ test("setup registers action with default_mode first and locale support", functi
 
   tidy.setup({ locale = "zh", default_mode = "tidy_only", key = "shift+cmd+o" })
   assert_eq(state.registered_action.name, "tidy_sidebar", "action registered")
+  assert_eq(state.registered_action.args.mode, "string?", "mode arg must be optional so zero-arg keybinding never warns")
   assert_eq(state.bound_key.key, "shift+cmd+o", "key bound")
 
   local res = state.registered_action.run({ session_id = "s1" }, {})
