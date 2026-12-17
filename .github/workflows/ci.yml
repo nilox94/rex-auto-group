@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.1 and ShellCheck
+        run: sudo apt-get update && sudo apt-get install -y lua5.1 shellcheck
+
+      - name: Check Lua syntax
+        run: |
+          luac5.1 -p tidy_sidebar.lua
+          luac5.1 -p tests/test_tidy_sidebar.lua
+
+      - name: Run unit tests
+        run: lua5.1 tests/test_tidy_sidebar.lua
+
+      - name: Lint install.sh
+        run: shellcheck install.sh
