@@ -9,19 +9,7 @@ English | [简体中文](README.zh-CN.md)
 
 Inspired by browser "Tidy Tabs", `rex-tidy-sidebar` scans every tab across your Rex sessions, detects each tab's Git root or working directory, groups scattered tabs into cleanly named project sessions, sorts them, and keeps your active tab focused — **without ever closing a running tab or pane**.
 
-```text
-BEFORE                                  AFTER  (Shift + Cmd + O)
-─────────────────────────────           ─────────────────────────────
-▼ brave-meadow                          ▼ api-server
-    codex: fix auth (api-server)            codex: fix auth
-    agy: refactor db (api-server/db)        agy: refactor db
-    zsh (web-app)                           dev server
-    dev server (api-server)             ▼ web-app
-    claude: landing page (web-app)          zsh
-    notes (personal)                        claude: landing page
-                                        ▼ personal
-                                            notes
-```
+![rex-tidy-sidebar demo](docs/demo.gif)
 
 ## Features
 

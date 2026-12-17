@@ -9,19 +9,7 @@
 
 灵感来自浏览器的“一键整理标签页”。按一下快捷键，自动识别所有标签页所在的 Git 项目根目录或工作目录，把散落的标签页归类到对应的项目会话中、统一命名并排序，同时保持你当前正在看的标签页焦点不动——**绝不关闭任何正在运行的标签页或进程**。
 
-```text
-整理前                                  整理后（按 Shift + Cmd + O）
-─────────────────────────────           ─────────────────────────────
-▼ brave-meadow                          ▼ api-server
-    codex: fix auth (api-server)            codex: fix auth
-    agy: refactor db (api-server/db)        agy: refactor db
-    zsh (web-app)                           dev server
-    dev server (api-server)             ▼ web-app
-    claude: landing page (web-app)          zsh
-    notes (personal)                        claude: landing page
-                                        ▼ personal
-                                            notes
-```
+![rex-tidy-sidebar 演示动图](docs/demo.gif)
 
 ## 特性
 
