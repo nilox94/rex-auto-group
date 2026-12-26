@@ -15,7 +15,7 @@ It never closes a running tab or pane.
 - **Names you chose stay.** Only Rex’s automatic session names, such as `quiet-meadow`, are renamed. Default tab names such as `Window 42ad5b05` can take the group name.
 - **Shortcut rewrite.** `Shift+Cmd+O` can regroup every tab. That is the repair pass.
 - **Live grouping.** With `auto_group = true`, a `cd`, a new tab, or a closed tab updates only that tab.
-- **Focus stays put on the shortcut.** After a rewrite, the tab named by the shortcut stays selected. Live grouping moves the tab that changed and leaves the app’s selection alone, because Rex does not report which tab is on screen. The shortcut restore needs Remote Control in Rex Settings → General.
+- **Focus stays on the tab that moved.** After a `cd`, the tab that changed directory stays selected in its new group. After a rewrite, the tab named by the shortcut stays selected. This needs Remote Control in Rex Settings → General.
 - **Preview.** The picker and `mode=preview` list the moves, creates, renames, labels, and skipped tabs.
 
 ## Install
@@ -56,7 +56,7 @@ require("auto_group").setup{
   locale = "en",                 -- "en" | "zh" | "auto"
   shortcut_mode = nil,           -- nil opens the picker; "tidy_only" | "tidy_and_collapse" | "collapse_only"
   auto_group = true,             -- follow directory changes
-  auto_collapse = false,         -- unused by live grouping; the shortcut uses tidy_and_collapse
+  auto_collapse = false,         -- collapse other sessions after a live move
   group_by = "git_root",         -- "git_root" | "cwd"
   home_label = "Home",
   root_label = "Root",

@@ -68,8 +68,8 @@ function M.warn_remote_control(cfg)
   notify(t.remote_title, t.remote_body)
 end
 
--- Rex does not report which tab Rex.app is showing. Callers that know the
--- shown tab, such as a shortcut action, pass that session and window here.
+-- Ask Rex.app to show this session and window. Live grouping passes the tab
+-- that just moved. The shortcut passes the tab named by the action context.
 function M.select_on_app(session_id, window_id, collapse_others)
   if not session_id then return end
   local app = M.find_app_client()

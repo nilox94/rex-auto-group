@@ -37,7 +37,7 @@ if command -v rex >/dev/null 2>&1; then
   if printf '%s' "$remote_state" | grep -q 'off'; then
     echo
     echo "Turn on Remote Control in Rex Settings → General."
-    echo "Auto Group needs it so the shortcut can keep the current tab selected after a rewrite."
+    echo "Auto Group needs it to keep the current tab selected after a directory change."
   fi
 else
   echo "Note: 'rex' CLI not found in PATH. Run 'rex config reload' to activate."

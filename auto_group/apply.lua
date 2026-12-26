@@ -215,8 +215,9 @@ function M.place(cfg, ctx, ev)
     group = win.group,
   }
 
-  -- The watcher cannot identify the tab Rex.app is showing. Move the tab
-  -- that changed and leave the app's selection alone.
+  -- Rex does not report which tab is on screen. The tab that changed
+  -- directory is the one being used, so the app follows that tab after
+  -- the move. Otherwise Rex.app stays on another tab in the old session.
   local target_sid = session_labeled(scanned, win.group)
 
   if not target_sid and plan_mod.rename_auto_sessions(cfg) then
@@ -255,7 +256,7 @@ function M.place(cfg, ctx, ev)
       session_id = win.session_id,
       window_id = win.window_id,
       to_session_id = target_sid,
-      focus = false,
+      focus = true,
     })
     if move_err then
       return { error = move_err }
@@ -266,6 +267,14 @@ function M.place(cfg, ctx, ev)
   end
 
   maybe_label_window(cfg, win, target_sid, win.group, stats)
+
+  if stats.moved == 1 then
+    rex.call("session.focus_window", {
+      session_id = target_sid,
+      window_id = win.window_id,
+    })
+    focus.select_on_app(target_sid, win.window_id, cfg.auto_collapse == true)
+  end
   return stats
 end
 

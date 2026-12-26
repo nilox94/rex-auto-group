@@ -26,7 +26,7 @@ M.en = {
   err_attach_all = "Failed to attach to every session: ",
   err_view_session = "Failed to view session %s: ",
   remote_title = "Auto Group",
-  remote_body = "Turn on Remote Control in Rex Settings → General. Auto Group needs it so the shortcut can keep the current tab selected after a rewrite.",
+  remote_body = "Turn on Remote Control in Rex Settings → General. Auto Group needs it to keep the current tab selected after a directory change.",
 }
 
 M.zh = {
@@ -55,7 +55,7 @@ M.zh = {
   err_attach_all = "无法连接全部会话: ",
   err_view_session = "无法读取会话 %s: ",
   remote_title = "自动归类",
-  remote_body = "请在 Rex 设置 → 通用 中打开远程控制。快捷键整理后需要它，才能继续停留在当前标签页。",
+  remote_body = "请在 Rex 设置 → 通用 中打开远程控制。自动归类需要它，才能在切换目录后继续停留在当前标签页。",
 }
 
 function M.resolve(locale)

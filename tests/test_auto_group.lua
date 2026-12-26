@@ -355,7 +355,7 @@ test("setup opens the picker when shortcut_mode is unset", function()
   assert_eq(state.last_pick.items[1].detail, nil, "no default badge when shortcut_mode is nil")
 end)
 
-test("live grouping moves a tab without selecting it", function()
+test("live grouping keeps the moved tab selected", function()
   local mock, state = make_mock_rex({
     current_session_id = "s1",
     sessions = {
@@ -396,7 +396,8 @@ test("live grouping moves a tab without selecting it", function()
   assert_eq(stats.moved, 1, "moved the changed tab")
   assert_eq(#state.sessions["s1"].windows, 2, "tab joined proj-a")
   assert_eq(#state.sessions["s2"].windows, 0, "source session emptied")
-  assert_eq(#state.queued, 0, "live grouping left the app selection alone")
+  assert_eq(state.queued[1].action, "session.select", "app followed the moved tab")
+  assert_eq(state.queued[1].args.window_id, "w2", "selected the tab that changed")
   assert_eq(state.transfers[1].window_id, "w2", "moved the tab that changed")
 end)
 
