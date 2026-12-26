@@ -176,9 +176,7 @@ function M.ensure_running(cfg)
     M.stop()
     return
   end
-  if focus.remote_control_enabled() == false then
-    focus.warn_remote_control(cfg)
-  end
+  -- Config load has no client, so Remote Control is checked by the watcher.
   -- Restart so a config reload picks up the new watcher arguments.
   M.start(cfg)
 end
@@ -197,6 +195,10 @@ function M.listen(cfg)
   cfg = cfg or script_cfg()
   if not M.enabled(cfg) or not rex.on or not rex.after then
     return
+  end
+
+  if focus.remote_control_enabled() == false then
+    focus.warn_remote_control(cfg)
   end
 
   local pending = {}
