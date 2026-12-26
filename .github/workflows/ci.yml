@@ -17,11 +17,18 @@ jobs:
 
       - name: Check Lua syntax
         run: |
-          luac5.1 -p tidy_sidebar.lua
-          luac5.1 -p tests/test_tidy_sidebar.lua
+          luac5.1 -p auto_group.lua
+          luac5.1 -p auto_group/strings.lua
+          luac5.1 -p auto_group/names.lua
+          luac5.1 -p auto_group/scan.lua
+          luac5.1 -p auto_group/plan.lua
+          luac5.1 -p auto_group/apply.lua
+          luac5.1 -p auto_group/focus.lua
+          luac5.1 -p auto_group/watch.lua
+          luac5.1 -p tests/test_auto_group.lua
 
       - name: Run unit tests
-        run: lua5.1 tests/test_tidy_sidebar.lua
+        run: lua5.1 tests/test_auto_group.lua
 
       - name: Lint install.sh
         run: shellcheck install.sh

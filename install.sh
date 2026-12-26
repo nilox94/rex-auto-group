@@ -1,32 +1,46 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_URL="${REX_TIDY_REPO_URL:-https://raw.githubusercontent.com/yuyongyan29-dev/rex-tidy-sidebar/main}"
+REPO_URL="${REX_AUTO_GROUP_REPO_URL:-https://raw.githubusercontent.com/nilox94/rex-auto-group/main}"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rex"
-PLUGIN_PATH="$CONFIG_DIR/tidy_sidebar.lua"
 INIT_PATH="$CONFIG_DIR/init.lua"
 
-mkdir -p "$CONFIG_DIR"
+mkdir -p "$CONFIG_DIR/auto_group"
 
-echo "Downloading tidy_sidebar.lua -> $PLUGIN_PATH"
-curl -fsSL "$REPO_URL/tidy_sidebar.lua" -o "$PLUGIN_PATH"
+echo "Downloading Auto Group into $CONFIG_DIR"
+curl -fsSL "$REPO_URL/auto_group.lua" -o "$CONFIG_DIR/auto_group.lua"
+for file in strings.lua names.lua scan.lua plan.lua apply.lua focus.lua watch.lua; do
+  curl -fsSL "$REPO_URL/auto_group/$file" -o "$CONFIG_DIR/auto_group/$file"
+done
 
 if [ ! -f "$INIT_PATH" ]; then
   touch "$INIT_PATH"
 fi
 
-if ! grep -q 'require("tidy_sidebar")' "$INIT_PATH" && ! grep -q "require('tidy_sidebar')" "$INIT_PATH"; then
-  printf '\n-- Tidy Sidebar Sessions (Shift+Cmd+O)\nrequire("tidy_sidebar").setup{}\n' >> "$INIT_PATH"
-  echo "Added require(\"tidy_sidebar\").setup{} to $INIT_PATH"
+if ! grep -q 'require("auto_group")' "$INIT_PATH" && ! grep -q "require('auto_group')" "$INIT_PATH"; then
+  cat >> "$INIT_PATH" <<'EOF'
+
+-- Auto Group Sessions (Shift+Cmd+O)
+require("auto_group").setup{
+  auto_group = true,
+}
+EOF
+  echo "Added require(\"auto_group\").setup{} to $INIT_PATH"
 else
-  echo "tidy_sidebar is already configured in $INIT_PATH"
+  echo "auto_group is already configured in $INIT_PATH"
 fi
 
 if command -v rex >/dev/null 2>&1; then
   echo "Reloading Rex configuration..."
-  rex config reload
+  command rex config reload
+  remote_state="$(command rex "do" --all -e 'local list = rex.call("client.list", { kinds = { "app" } }); local app = list and list.clients and list.clients[1]; if not app then return "unknown" end; local _, err = rex.call("client.perform", { client_id = app.client_id, action = "session.expand", args = {}, timeout_ms = 3000 }); if err and (tostring(err):find("Remote Control", 1, true) or tostring(err):find("not accepting actions", 1, true)) then return "off" end; return "on"' 2>/dev/null || true)"
+  if printf '%s' "$remote_state" | grep -q 'off'; then
+    echo
+    echo "Turn on Remote Control in Rex Settings → General."
+    echo "Auto Group needs it to keep the current tab selected after a directory change."
+  fi
 else
   echo "Note: 'rex' CLI not found in PATH. Run 'rex config reload' to activate."
 fi
 
-echo "Done! Press Shift+Cmd+O in Rex (or open Command Palette -> Tidy Sidebar Sessions)."
+echo "Done! Press Shift+Cmd+O in Rex, or open the Command Palette and search for Auto Group Sessions."

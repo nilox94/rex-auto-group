@@ -1,97 +1,82 @@
-# rex-tidy-sidebar
-
-[![CI](https://github.com/yuyongyan29-dev/rex-tidy-sidebar/actions/workflows/ci.yml/badge.svg)](https://github.com/yuyongyan29-dev/rex-tidy-sidebar/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+# rex-auto-group
 
 [English](README.md) | 简体中文
 
-**给 [Rex](https://www.superlogical.com/rex) 终端打造的“一键整理侧边栏”插件。**
+**让 [Rex](https://www.superlogical.com/rex) 的标签页按项目归类。**
 
-灵感来自浏览器的“一键整理标签页”。按一下快捷键，自动识别所有标签页所在的 Git 项目根目录或工作目录，把散落的标签页归类到对应的项目会话中、统一命名并排序，同时保持你当前正在看的标签页焦点不动——**绝不关闭任何正在运行的标签页或进程**。
+`rex-auto-group` 是 [rex-tidy-sidebar](https://github.com/yuyongyan29-dev/rex-tidy-sidebar) 的分支，原作者为 yuyongyan29-dev。原插件通过快捷键整理散落的标签页。这个分支保留按项目归类，但不改侧边栏顺序，也不改你自己起的名字，并在目录变化时移动对应的标签页。
 
-![rex-tidy-sidebar 演示动图](docs/demo.gif)
+它不会关闭任何正在运行的标签页或分栏。
 
 ## 特性
 
-- **零外部依赖**：单个纯 Lua 文件，直接运行在 Rex 内置脚本环境中。
-- **自动识别 Git 项目根目录**：同一个仓库下不同子目录（如 `repo/frontend` 和 `repo/backend`）会自动归到同一个项目会话。
-- **绝对安全不误关**：使用 `session.transfer_window` 无损迁移，终端里跑着的 Agent、服务、分屏和历史输出全部原样保留；只会在迁移完成后清理彻底为空（0 个标签页）的旧会话。
-- **智能复用会话**：优先复用已有同名会话，或直接把包含该组标签页最多的旧会话就地重命名，减少无谓迁移。
-- **整理前实时预览**：弹出菜单会直接展示整理结果预览，按 `Esc` 可随时取消。
-- **支持中英文界面与灵活配置**：支持自定义快捷键、目录别名、忽略/固定会话、排序规则和默认整理模式。
+- **识别 Git 根目录。** `repo/frontend` 和 `repo/backend` 会归到 `repo`。
+- **侧边栏顺序保持不变。** 分组按首次出现的顺序保留，不会排序或重排会话。
+- **保留你起的名字。** 只会重命名 Rex 自动生成的会话名，例如 `quiet-meadow`。默认标签页名如 `Window 42ad5b05` 可以改成组名。
+- **快捷键做完整整理。** `Shift+Cmd+O` 可以重新归类每一个标签页，用来修复已经乱掉的侧边栏。
+- **实时归类。** 打开 `auto_group = true` 后，`cd`、新建标签页或关闭标签页只影响那一个标签页。
+- **焦点留在当前标签页。** 正在看的标签页移动后仍保持选中。这需要在 Rex 设置 → 通用 中打开远程控制。
+- **预览。** 选择菜单和 `mode=preview` 会列出移动、创建、重命名、标记和跳过的标签页。
 
-## 快速安装
-
-### 一键安装（macOS / Linux）
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/yuyongyan29-dev/rex-tidy-sidebar/main/install.sh | bash
-```
-
-### 手动安装
-
-1. 下载 `tidy_sidebar.lua` 到 Rex 配置目录：
+## 安装
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yuyongyan29-dev/rex-tidy-sidebar/main/tidy_sidebar.lua \
-  -o ~/.config/rex/tidy_sidebar.lua
+curl -fsSL https://raw.githubusercontent.com/nilox94/rex-auto-group/main/install.sh | bash
 ```
 
-2. 在 `~/.config/rex/init.lua` 中加入（中文界面可加上 `locale = "zh"`）：
+或者把 `auto_group.lua` 和 `auto_group/` 目录复制到 `~/.config/rex/`，然后加入：
 
 ```lua
-require("tidy_sidebar").setup{
-  locale = "zh",
+require("auto_group").setup{
+  auto_group = true,
 }
 ```
 
-3. 重载 Rex 配置即可生效（无需重启 Rex）：
+然后执行 `rex config reload`。
 
-```bash
-rex config reload
-```
+请在 Rex 设置 → 通用 中打开 **远程控制**。安装和启动时会检查这项设置；如果没开，会提示你打开。
 
-## 使用方式
+## 快捷键和实时归类
 
-- **快捷键**：在 Rex 中按 **`Shift + Cmd + O`**。
-- **命令面板**：搜索 **`整理侧边栏会话`** 或 **`Tidy Sidebar`**。
-- **菜单选项**：
-  1. **按项目整理（保持全部展开）** *(默认)*：归类、重命名、排序，保持所有会话展开。
-  2. **按项目整理并折叠其他会话**：归类排序后，自动收起非当前会话。
-  3. **仅折叠其他会话**：不动现有分组，只折叠非当前会话。
+完整整理会扫描每一个标签页，并把它们移到对应的项目会话。它可能创建会话、重命名自动会话、标记默认标签页，并删除已经变空的会话。侧边栏乱了的时候，这样做是合适的。但一次 `cd` 不应该触发它，否则一个目录变化会重排所有分组。
 
-## 完整配置项
+因此：
 
-所有选项均为可选：
+- 快捷键执行完整整理。
+- 实时归类只移动发生变化的那个标签页。
+- 两种路径都不会改分组顺序。
+
+如果没有设置 `shortcut_mode`，快捷键会打开选择菜单。把它设为 `"tidy_only"` 或 `"tidy_and_collapse"` 就会直接执行。
+
+## 配置
 
 ```lua
-require("tidy_sidebar").setup{
-  key = "shift+cmd+o",          -- 快捷键（设为 false 可取消绑定）
-  locale = "zh",                -- "en" | "zh" | "auto"（按系统语言自动判断）
-  default_mode = "tidy_only",   -- "tidy_only"（保持展开）| "tidy_and_collapse"（折叠其他）
-  sort = "count_desc",          -- "count_desc"（按标签页数降序）| "alpha"（按字母排序）
-  group_by = "git_root",        -- "git_root"（按 Git 根目录）| "cwd"（按当前文件夹）
-  home_label = "Home",          -- 家目录对应的会话名称
-  cleanup_empty = true,         -- 迁移后是否清理彻底为空（0 标签页）的旧会话
-  ignore_sessions = {           -- 不参与整理的会话名称（不会被移动、改名或清理）
-    "pinned",
-  },
-  aliases = {                   -- 自定义目录路径或文件夹名对应的会话名
+require("auto_group").setup{
+  key = "shift+cmd+o",
+  locale = "zh",
+  shortcut_mode = nil,
+  auto_group = true,
+  auto_collapse = false,
+  group_by = "git_root",
+  home_label = "Home",
+  root_label = "Root",
+  cleanup_empty = true,
+  rename_auto_sessions = true,
+  label_default_tabs = true,
+  ignore_sessions = { "pinned" },
+  aliases = {
     ["my-very-long-project-folder"] = "my-project",
   },
 }
 ```
 
-## 运行测试
+## 测试
 
 ```bash
-# 使用系统 Lua 5.1
-lua5.1 tests/test_tidy_sidebar.lua
-
-# 或直接使用 Rex 内置 Lua 运行（无需本机额外安装 Lua）
-rex do tests/test_tidy_sidebar.lua
+lua tests/test_auto_group.lua
+rex do tests/test_auto_group.lua
 ```
 
-## 开源协议
+## 许可
 
-[MIT](LICENSE)
+[MIT](LICENSE)。原作版权归 2026 yuyongyan29-dev。

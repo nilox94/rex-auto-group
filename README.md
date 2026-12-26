@@ -1,103 +1,88 @@
-# rex-tidy-sidebar
-
-[![CI](https://github.com/yuyongyan29-dev/rex-tidy-sidebar/actions/workflows/ci.yml/badge.svg)](https://github.com/yuyongyan29-dev/rex-tidy-sidebar/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+# rex-auto-group
 
 English | [简体中文](README.zh-CN.md)
 
-**One-shortcut smart sidebar organizer for [Rex](https://www.superlogical.com/rex).**
+**Keep [Rex](https://www.superlogical.com/rex) tabs grouped by project.**
 
-Inspired by browser "Tidy Tabs", `rex-tidy-sidebar` scans every tab across your Rex sessions, detects each tab's Git root or working directory, groups scattered tabs into cleanly named project sessions, sorts them, and keeps your active tab focused — **without ever closing a running tab or pane**.
+`rex-auto-group` is a fork of [rex-tidy-sidebar](https://github.com/yuyongyan29-dev/rex-tidy-sidebar) by yuyongyan29-dev. The original plugin grouped scattered tabs on a shortcut. This fork keeps that grouping, leaves the sidebar order and the names you chose alone, and moves a tab when its directory changes.
 
-![rex-tidy-sidebar demo](docs/demo.gif)
+It never closes a running tab or pane.
 
 ## Features
 
-- **Zero dependencies** — single pure Lua file running natively inside Rex's built-in Lua runtime.
-- **Git-root aware** — tabs in `repo/frontend` and `repo/backend` automatically group under `repo`.
-- **Non-destructive by design** — uses `session.transfer_window`, so running processes, coding agents, split layouts, and scrollback stay intact. Never closes a window; only removes sessions left completely empty (`0` tabs).
-- **Smart session reuse** — matches existing session labels first, or renames the largest matching session in place to minimize moves.
-- **Interactive preview menu** — shows the exact grouping summary before touching anything (`Esc` to cancel).
-- **Focus preserved** — returns right to the tab you were looking at, with optional one-click collapse of other sessions.
-- **Customizable** — supports English & Chinese UI, custom folder aliases, ignored/pinned sessions, sort order, and custom shortcuts.
+- **Git-root aware.** Tabs in `repo/frontend` and `repo/backend` group under `repo`.
+- **Stable sidebar.** Groups stay in the order they were first seen. The plugin does not sort or reorder sessions.
+- **Names you chose stay.** Only Rex’s automatic session names, such as `quiet-meadow`, are renamed. Default tab names such as `Window 42ad5b05` can take the group name.
+- **Shortcut rewrite.** `Shift+Cmd+O` can regroup every tab. That is the repair pass.
+- **Live grouping.** With `auto_group = true`, a `cd`, a new tab, or a closed tab updates only that tab.
+- **Focus stays put.** The tab you are looking at stays selected after it moves. This needs Remote Control in Rex Settings → General.
+- **Preview.** The picker and `mode=preview` list the moves, creates, renames, labels, and skipped tabs.
 
-## Quick Install
-
-### One-line install (macOS / Linux)
+## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yuyongyan29-dev/rex-tidy-sidebar/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/nilox94/rex-auto-group/main/install.sh | bash
 ```
 
-### Manual install
-
-1. Download `tidy_sidebar.lua` into your Rex config directory:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/yuyongyan29-dev/rex-tidy-sidebar/main/tidy_sidebar.lua \
-  -o ~/.config/rex/tidy_sidebar.lua
-```
-
-2. Add this line to `~/.config/rex/init.lua`:
+Or copy `auto_group.lua` and the `auto_group/` directory into `~/.config/rex/`, then add:
 
 ```lua
-require("tidy_sidebar").setup{}
+require("auto_group").setup{
+  auto_group = true,
+}
 ```
 
-3. Reload Rex config:
+Reload with `rex config reload`.
 
-```bash
-rex config reload
-```
+Turn on **Remote Control** in Rex Settings → General. Auto Group checks this during install and setup, and asks you to enable it when it is off.
 
-## Usage
+## Shortcut and live grouping
 
-- **Shortcut**: Press **`Shift + Cmd + O`** anywhere in Rex.
-- **Command Palette**: Search for **`Tidy Sidebar Sessions`** (or **`整理侧边栏会话`**).
-- **Interactive menu options**:
-  1. **Organize by project (keep all expanded)** *(Default)* — groups tabs, renames and sorts sessions, keeps all sessions expanded.
-  2. **Organize by project & collapse others** — organizes and folds non-active sessions.
-  3. **Collapse other sessions only** — leaves sessions untouched and folds non-active ones.
-- **CLI / Dry-run preview**:
+A full rewrite scans every tab and moves each one into its project session. It can create a session, rename an automatic session, relabel a default tab, and destroy a session that ends up empty. That is useful when the sidebar has drifted. It is the wrong reaction to a single `cd`, because one directory change would reshuffle every group.
 
-```bash
-rex do -e 'print(rex.json.encode(rex.invoke("tidy_sidebar", { mode = "preview" })))'
-```
+So:
+
+- The shortcut runs the full rewrite.
+- Live grouping moves only the tab that changed.
+- Group order is not rewritten in either path.
+
+If `shortcut_mode` is unset, the shortcut opens a picker. Set it to `"tidy_only"` or `"tidy_and_collapse"` to run immediately.
 
 ## Configuration
 
-All options are optional:
-
 ```lua
-require("tidy_sidebar").setup{
-  key = "shift+cmd+o",          -- Shortcut key (set to false to disable keybinding)
-  locale = "en",                -- "en" | "zh" | "auto" (detects from LANG/LC_ALL)
-  default_mode = "tidy_only",   -- "tidy_only" | "tidy_and_collapse"
-  sort = "count_desc",          -- "count_desc" (most tabs first) | "alpha" (A-Z)
-  group_by = "git_root",        -- "git_root" (nearest .git root) | "cwd" (exact folder)
-  home_label = "Home",          -- Session name for tabs at $HOME
-  cleanup_empty = true,         -- Destroy sessions left with 0 tabs after transfers
-  ignore_sessions = {           -- Session labels to never move, rename, or clean up
-    "pinned",
-  },
-  aliases = {                   -- Map a full path or folder name to a custom session name
+require("auto_group").setup{
+  key = "shift+cmd+o",
+  locale = "en",                 -- "en" | "zh" | "auto"
+  shortcut_mode = nil,           -- nil opens the picker; "tidy_only" | "tidy_and_collapse" | "collapse_only"
+  auto_group = true,             -- follow directory changes
+  auto_collapse = false,         -- collapse other sessions after a live move of the visible tab
+  group_by = "git_root",         -- "git_root" | "cwd"
+  home_label = "Home",
+  root_label = "Root",
+  cleanup_empty = true,
+  rename_auto_sessions = true,   -- rename only Rex automatic session names
+  label_default_tabs = true,     -- label only default tab names
+  ignore_sessions = { "pinned" },
+  aliases = {
     ["my-very-long-project-folder"] = "my-project",
   },
 }
 ```
 
-Run `rex config reload` after editing `init.lua`.
+## Preview
+
+```bash
+rex do -e 'print(rex.json.encode(rex.invoke("auto_group", { mode = "preview" })))'
+```
 
 ## Testing
 
 ```bash
-# With Lua 5.1
-lua5.1 tests/test_tidy_sidebar.lua
-
-# Or using Rex's built-in Lua runtime (no local Lua install needed)
-rex do tests/test_tidy_sidebar.lua
+lua tests/test_auto_group.lua
+rex do tests/test_auto_group.lua
 ```
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Original work copyright 2026 yuyongyan29-dev.
