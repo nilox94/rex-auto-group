@@ -97,6 +97,7 @@ end
 local function process_name(proc)
   if not proc then return nil end
   local name = proc.name or proc.argv0 or ""
+  name = name:match("([^/]+)$") or name
   name = name:gsub("^%-", "")
   return name:lower()
 end
@@ -126,7 +127,7 @@ local function find_git_root(dir, home, file_exists)
   local cur = M.trim_trailing_slash(dir)
   local norm_home = M.trim_trailing_slash(home)
   local depth = 0
-  while cur and cur ~= "/" and cur ~= "" and depth < 20 do
+  while cur and cur ~= "/" and cur ~= "" and depth < 64 do
     if norm_home and cur == norm_home then
       return nil
     end

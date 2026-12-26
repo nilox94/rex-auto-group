@@ -12,6 +12,20 @@ local function log(level, message)
   end
 end
 
+local function session_empty(session_id)
+  local view = rex.call("session.view", { session_id = session_id })
+  return view ~= nil and #(view.windows or {}) == 0
+end
+
+-- session.destroy closes every tab in the session. Check twice so a tab that
+-- arrived after the first view is not killed with the empty session.
+local function destroy_empty_session(session_id)
+  if not session_empty(session_id) then return false end
+  if not session_empty(session_id) then return false end
+  local _, err = rex.call("session.destroy", { session_id = session_id })
+  return not err
+end
+
 function M.rewrite(plan, collapse_others, cfg)
   cfg = cfg or {}
   local actions = plan.actions or plan_mod.build_actions(plan, cfg)
@@ -93,15 +107,14 @@ function M.rewrite(plan, collapse_others, cfg)
   -- Select the shown tab before destroying an emptied session. Destroying
   -- the session Rex.app is still showing flashes an empty pane, then the
   -- app lands on another tab.
-  focus.restore(plan, collapse_others)
+  local restored, restore_err = pcall(focus.restore, plan, collapse_others)
+  if not restored then
+    log("warn", "could not restore the selected tab: " .. tostring(restore_err))
+  end
 
   for _, item in ipairs(actions.destroys) do
-    local view = rex.call("session.view", { session_id = item.session_id })
-    if view and #(view.windows or {}) == 0 then
-      local _, err = rex.call("session.destroy", { session_id = item.session_id })
-      if not err then
-        stats.destroyed = stats.destroyed + 1
-      end
+    if destroy_empty_session(item.session_id) then
+      stats.destroyed = stats.destroyed + 1
     end
   end
 
@@ -128,15 +141,6 @@ local function find_window_for_block(plan, session_id, block_id, window_id)
   return nil
 end
 
-local function session_labeled(plan, label)
-  for _, s in ipairs(plan.sessions) do
-    if s.label == label then
-      return s.session_id
-    end
-  end
-  return nil
-end
-
 local function session_windows(plan, session_id)
   local windows = {}
   for _, win in ipairs(plan.windows) do
@@ -158,14 +162,23 @@ local function session_matches_group(plan, session_id, group)
   return true
 end
 
+local function session_labeled(plan, label)
+  local fallback = nil
+  for _, s in ipairs(plan.sessions) do
+    if s.label == label then
+      if s.window_count == 0 or session_matches_group(plan, s.session_id, label) then
+        return s.session_id
+      end
+      fallback = fallback or s.session_id
+    end
+  end
+  return fallback
+end
+
 local function destroy_if_empty(session_id, cfg, stats)
   if cfg.cleanup_empty == false then return end
-  local view = rex.call("session.view", { session_id = session_id })
-  if view and #(view.windows or {}) == 0 then
-    local _, err = rex.call("session.destroy", { session_id = session_id })
-    if not err then
-      stats.destroyed = stats.destroyed + 1
-    end
+  if destroy_empty_session(session_id) then
+    stats.destroyed = stats.destroyed + 1
   end
 end
 
@@ -263,6 +276,9 @@ function M.place(cfg, ctx, ev)
       focus = true,
     })
     if move_err then
+      if stats.created == 1 then
+        destroy_empty_session(target_sid)
+      end
       return { error = move_err }
     end
     stats.moved = 1
@@ -301,11 +317,8 @@ function M.cleanup_empty(cfg, ctx)
     for _, label in ipairs(cfg.ignore_sessions or {}) do
       ignore[label] = true
     end
-    if not ignore[view.label or ""] then
-      local _, err = rex.call("session.destroy", { session_id = sid })
-      if not err then
-        return { destroyed = 1 }
-      end
+    if not ignore[view.label or ""] and destroy_empty_session(sid) then
+      return { destroyed = 1 }
     end
   end
   return { destroyed = 0 }

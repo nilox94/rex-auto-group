@@ -64,6 +64,34 @@ local function detect_block_cwd(session_id, block_id)
   return cwd, home
 end
 
+local function cfg_for_cwd(cfg, cwd, block_id)
+  if not cfg or cfg._file_exists or not cwd or names.file_exists(cwd) then
+    return cfg
+  end
+  if not (rex.exec and rex.exec.session and block_id) then
+    return cfg
+  end
+  local wrapped = {}
+  for k, v in pairs(cfg) do
+    wrapped[k] = v
+  end
+  local cache = {}
+  wrapped._file_exists = function(path)
+    if cache[path] ~= nil then return cache[path] end
+    if names.file_exists(path) then
+      cache[path] = true
+      return true
+    end
+    local result = rex.exec.session({ "test", "-e", path }, {
+      block = block_id,
+      timeout = 2,
+    })
+    cache[path] = result and result.ok or false
+    return cache[path]
+  end
+  return wrapped
+end
+
 local function detect_window_identity(session_id, session_label, win, cfg)
   local blocks = terminal_blocks(win)
   if #blocks == 0 then
@@ -75,7 +103,7 @@ local function detect_window_identity(session_id, session_label, win, cfg)
   local identities = {}
   for _, blk in ipairs(blocks) do
     local cwd, home = detect_block_cwd(session_id, blk.block_id)
-    table.insert(identities, names.group_identity_from_cwd(cwd, home, cfg) or {
+    table.insert(identities, names.group_identity_from_cwd(cwd, home, cfg_for_cwd(cfg, cwd, blk.block_id)) or {
       fallback = session_label ~= "" and session_label or "Other",
     })
   end
@@ -94,11 +122,26 @@ local function detect_window_identity(session_id, session_label, win, cfg)
 end
 
 function M.attach_all(t)
-  local _, err = rex.call("session.attach_all", { event_scope = "session" })
+  -- event_scope "session" drops block events. The live watcher hears
+  -- terminal.pwd_changed, so a later scan must not replace that scope.
+  local _, err = rex.call("session.attach_all", { event_scope = "all" })
   if err then
     return nil, t.err_attach_all .. tostring(err)
   end
   return true
+end
+
+local function view_session(session_id)
+  local view, err = rex.call("session.view", { session_id = session_id })
+  if view then return view, nil end
+  view, err = rex.call("session.view", { session_id = session_id })
+  return view, err
+end
+
+local function session_missing(err)
+  local text = tostring(err or "")
+  return text:find("session_not_found", 1, true) ~= nil
+    or text:find("not_found", 1, true) ~= nil
 end
 
 function M.workspace(current_session_id, cfg, focus_block_id)
@@ -123,52 +166,56 @@ function M.workspace(current_session_id, cfg, focus_block_id)
   local active_in_ignored = false
 
   for _, s in ipairs(list_res.sessions or {}) do
-    local view, view_err = rex.call("session.view", { session_id = s.session_id })
+    local view, view_err = view_session(s.session_id)
     if not view then
-      return nil, string.format(t.err_view_session, s.label or s.session_id) .. tostring(view_err)
-    end
-
-    local label = view.label or s.label or ""
-    if ignore_set[label] then
-      ignored_session_ids[s.session_id] = true
-      if s.session_id == current_session_id then
-        active_in_ignored = true
-        active_window_id = view.active_window_id
-      end
-      if focus_block_id then
-        for _, win in ipairs(view.windows or {}) do
-          if M.window_contains_block(win, focus_block_id) then
-            active_window_id = win.window_id
-            active_in_ignored = true
-          end
-        end
+      if session_missing(view_err) then
+        -- The session closed while the workspace was being scanned.
+      else
+        return nil, string.format(t.err_view_session, s.label or s.session_id) .. tostring(view_err)
       end
     else
-      table.insert(sessions, {
-        session_id = s.session_id,
-        label = label,
-        active_window_id = view.active_window_id,
-        window_count = #(view.windows or {}),
-      })
-
-      if s.session_id == current_session_id and view.active_window_id then
-        active_window_id = view.active_window_id
-      end
-
-      for _, win in ipairs(view.windows or {}) do
-        if focus_block_id and M.window_contains_block(win, focus_block_id) then
-          active_window_id = win.window_id
-          active_in_ignored = false
+      local label = view.label or s.label or ""
+      if ignore_set[label] then
+        ignored_session_ids[s.session_id] = true
+        if s.session_id == current_session_id then
+          active_in_ignored = true
+          active_window_id = view.active_window_id
         end
-        local identity, skip = detect_window_identity(s.session_id, label, win, cfg)
-        table.insert(pending, {
+        if focus_block_id then
+          for _, win in ipairs(view.windows or {}) do
+            if M.window_contains_block(win, focus_block_id) then
+              active_window_id = win.window_id
+              active_in_ignored = true
+            end
+          end
+        end
+      else
+        table.insert(sessions, {
           session_id = s.session_id,
-          session_label = label,
-          window_id = win.window_id,
-          label = win.label or "",
-          identity = identity,
-          skip = skip,
+          label = label,
+          active_window_id = view.active_window_id,
+          window_count = #(view.windows or {}),
         })
+
+        if s.session_id == current_session_id and view.active_window_id then
+          active_window_id = view.active_window_id
+        end
+
+        for _, win in ipairs(view.windows or {}) do
+          if focus_block_id and M.window_contains_block(win, focus_block_id) then
+            active_window_id = win.window_id
+            active_in_ignored = false
+          end
+          local identity, skip = detect_window_identity(s.session_id, label, win, cfg)
+          table.insert(pending, {
+            session_id = s.session_id,
+            session_label = label,
+            window_id = win.window_id,
+            label = win.label or "",
+            identity = identity,
+            skip = skip,
+          })
+        end
       end
     end
   end

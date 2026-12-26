@@ -2,6 +2,9 @@
 -- Run with: lua tests/test_auto_group.lua
 -- Or:       rex do tests/test_auto_group.lua
 
+-- Keep setup() from stopping the live watcher while these tests run.
+AUTO_GROUP_TEST = true
+
 local root = "."
 local info = debug.getinfo(1, "S")
 if info and info.source and info.source:sub(1, 1) == "@" then
@@ -59,6 +62,11 @@ local function make_mock_rex(initial_state)
     renames = {},
     labels = {},
     attached_all = false,
+    attach_scope = nil,
+    fail_transfer = false,
+    clients = initial_state.clients or {},
+    refused_clients = initial_state.refused_clients or {},
+    performed = {},
   }
 
   for _, s in ipairs(initial_state.sessions or {}) do
@@ -96,6 +104,7 @@ local function make_mock_rex(initial_state)
       args = args or {}
       if method == "session.attach_all" then
         state.attached_all = true
+        state.attach_scope = args.event_scope
         return { sessions = {} }
       elseif method == "session.list" then
         local out = {}
@@ -105,8 +114,14 @@ local function make_mock_rex(initial_state)
             table.insert(out, { session_id = s.session_id, label = s.label })
           end
         end
+        if initial_state.ghost_session then
+          table.insert(out, initial_state.ghost_session)
+        end
         return { sessions = out }
       elseif method == "session.view" then
+        if initial_state.on_view then
+          initial_state.on_view(state, args)
+        end
         if not state.attached_all and args.session_id ~= initial_state.current_session_id then
           return nil, "stream is not attached to session " .. tostring(args.session_id)
         end
@@ -144,6 +159,9 @@ local function make_mock_rex(initial_state)
         table.insert(state.labels, args)
         return {}
       elseif method == "session.transfer_window" then
+        if state.fail_transfer or initial_state.fail_transfer then
+          return nil, "conflict"
+        end
         local src = state.sessions[args.session_id]
         local dst = state.sessions[args.to_session_id]
         local moved = nil
@@ -180,7 +198,18 @@ local function make_mock_rex(initial_state)
       elseif method == "session.move" then
         error("group order must stay stable")
       elseif method == "client.list" then
-        return { clients = {} }
+        return { clients = state.clients }
+      elseif method == "client.perform" then
+        if state.refused_clients[args.client_id] then
+          return nil, "Rex.app is not accepting actions. Turn on Remote Control in its Settings under General. (status=403 code=refused)"
+        end
+        table.insert(state.performed, {
+          client_id = args.client_id,
+          action = args.action,
+          args = args.args,
+        })
+        table.insert(state.ops, args.action)
+        return { performed_by = args.client_id }
       elseif method == "block.method" then
         if args.method == "process" then
           return state.procs[args.block_id]
@@ -436,6 +465,248 @@ test("shortcut_mode runs without asking", function()
   assert_eq(res.mode, "tidy_only", "ran immediately")
   assert_eq(state.last_pick, nil, "picker stayed closed")
   assert_eq(state.sessions["s1"].label, "demo", "rewrite renamed the auto session")
+end)
+
+test("scan keeps block events attached", function()
+  local mock, state = make_mock_rex({
+    current_session_id = "s1",
+    sessions = {
+      {
+        session_id = "s1",
+        label = "demo",
+        windows = { make_win("w1", "b1") },
+      },
+    },
+    pwds = { b1 = { pwd = "/Users/dev/demo" } },
+    procs = { b1 = { home = "/Users/dev" } },
+  })
+  _G.rex = mock
+  plugin._scan_workspace("s1", { _file_exists = function() return false end })
+  assert_eq(state.attach_scope, "all", "scan must not drop terminal.pwd_changed")
+end)
+
+test("a session that disappears during scan is skipped", function()
+  local mock, state = make_mock_rex({
+    current_session_id = "s1",
+    ghost_session = { session_id = "gone", label = "gone" },
+    sessions = {
+      {
+        session_id = "s1",
+        label = "quiet-meadow",
+        active_window_id = "w1",
+        windows = { make_win("w1", "b1") },
+      },
+    },
+    pwds = { b1 = { pwd = "/Users/dev/demo" } },
+    procs = { b1 = { home = "/Users/dev" } },
+  })
+  _G.rex = mock
+  local scanned = plugin._scan_workspace("s1", { _file_exists = function() return false end })
+  assert_eq(scanned ~= nil, true, "scan survived a missing session")
+  assert_eq(#scanned.windows, 1, "kept the live tab")
+  plugin._execute_rewrite(scanned, false, { _file_exists = function() return false end })
+  assert_eq(state.sessions["s1"].label, "demo", "rewrite still grouped the live tab")
+end)
+
+test("empty-session cleanup refuses to destroy a session that gained a tab", function()
+  local seen = 0
+  local mock, state = make_mock_rex({
+    current_session_id = "s1",
+    sessions = {
+      {
+        session_id = "s1",
+        label = "proj-a",
+        windows = {},
+      },
+    },
+    on_view = function(st, args)
+      if args.session_id ~= "s1" then return end
+      seen = seen + 1
+      if seen == 2 then
+        st.sessions["s1"].windows = { make_win("w1", "b1") }
+      end
+    end,
+  })
+  _G.rex = mock
+  local apply = require("auto_group.apply")
+  local result = apply.cleanup_empty({}, { session_id = "s1" })
+  assert_eq(result.destroyed, 0, "did not destroy a session that was no longer empty")
+  assert_eq(state.sessions["s1"] ~= nil, true, "session kept")
+  assert_eq(#state.sessions["s1"].windows, 1, "new tab kept")
+end)
+
+test("live grouping rolls back a session created for a failed move", function()
+  local mock, state = make_mock_rex({
+    current_session_id = "s1",
+    fail_transfer = true,
+    sessions = {
+      {
+        session_id = "s1",
+        label = "other",
+        windows = { make_win("w1", "b1", "Window b1") },
+      },
+    },
+    pwds = { b1 = { pwd = "/Users/dev/proj-a" } },
+    procs = { b1 = { home = "/Users/dev" } },
+  })
+  _G.rex = mock
+  local stats = plugin._place({
+    _file_exists = function() return false end,
+  }, {
+    session_id = "s1",
+    block_id = "b1",
+  }, {})
+  assert_eq(stats.error, "conflict", "reported the failed move")
+  local leftover = 0
+  for _, sid in ipairs(state.session_order) do
+    if state.sessions[sid] and state.sessions[sid].label == "proj-a" then
+      leftover = leftover + 1
+    end
+  end
+  assert_eq(leftover, 0, "removed the empty session created for the failed move")
+  assert_eq(#state.sessions["s1"].windows, 1, "left the tab in its original session")
+end)
+
+test("live grouping prefers the session that already holds the group", function()
+  local mock, state = make_mock_rex({
+    current_session_id = "s3",
+    sessions = {
+      {
+        session_id = "s1",
+        label = "proj-a",
+        windows = { make_win("w1", "b1", "notes") },
+      },
+      {
+        session_id = "s2",
+        label = "proj-a",
+        windows = { make_win("w2", "b2", "proj-a") },
+      },
+      {
+        session_id = "s3",
+        label = "scratch",
+        windows = { make_win("w3", "b3", "Window b3") },
+      },
+    },
+    pwds = {
+      b1 = { pwd = "/Users/dev/notes" },
+      b2 = { pwd = "/Users/dev/proj-a" },
+      b3 = { pwd = "/Users/dev/proj-a" },
+    },
+    procs = {
+      b1 = { home = "/Users/dev" },
+      b2 = { home = "/Users/dev" },
+      b3 = { home = "/Users/dev" },
+    },
+  })
+  _G.rex = mock
+  local stats = plugin._place({
+    cleanup_empty = false,
+    _file_exists = function() return false end,
+  }, {
+    session_id = "s3",
+    block_id = "b3",
+  }, {})
+  assert_eq(stats.moved, 1, "moved the changed tab")
+  assert_eq(state.transfers[1].to, "s2", "joined the session whose tabs already match")
+end)
+
+test("disagreeing panes are left in place", function()
+  local mock, state = make_mock_rex({
+    current_session_id = "s1",
+    sessions = {
+      {
+        session_id = "s1",
+        label = "mixed",
+        windows = {
+          {
+            window_id = "w1",
+            label = "Window aa",
+            focused_block_id = "b1",
+            layers = {
+              {
+                blocks = {
+                  { block_id = "b1", creator_name = "com.superlogical.terminal" },
+                  { block_id = "b2", creator_name = "com.superlogical.terminal" },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    pwds = {
+      b1 = { pwd = "/Users/dev/proj-a" },
+      b2 = { pwd = "/Users/dev/proj-b" },
+    },
+    procs = {
+      b1 = { home = "/Users/dev" },
+      b2 = { home = "/Users/dev" },
+    },
+  })
+  _G.rex = mock
+  local scanned = plugin._scan_workspace("s1", { _file_exists = function() return false end })
+  assert_eq(scanned.windows[1].skip, "panes", "marked the split tab")
+  local stats = plugin._place({
+    _file_exists = function() return false end,
+  }, {
+    session_id = "s1",
+    block_id = "b1",
+  }, {})
+  assert_eq(stats.skipped, "panes", "did not move a split tab")
+  assert_eq(#state.transfers, 0, "no transfer")
+end)
+
+test("live grouping selects the moved tab on the app that accepts Remote Control", function()
+  local mock, state = make_mock_rex({
+    current_session_id = "s1",
+    clients = {
+      { client_id = "app-old", connection_state = "connected" },
+      { client_id = "app-live", connection_state = "connected" },
+    },
+    refused_clients = { ["app-old"] = true },
+    sessions = {
+      {
+        session_id = "s1",
+        label = "rex-auto-group",
+        active_window_id = "w1",
+        windows = {
+          make_win("w1", "b1", "rex-auto-group"),
+          make_win("w2", "b2", "rex-auto-group"),
+        },
+      },
+    },
+    pwds = {
+      b1 = { pwd = "/Users/dev/rex-auto-group" },
+      b2 = { pwd = "/Users/dev" },
+    },
+    procs = {
+      b1 = { home = "/Users/dev" },
+      b2 = { home = "/Users/dev" },
+    },
+  })
+  _G.rex = mock
+  local stats = plugin._place({
+    _file_exists = function() return false end,
+  }, {
+    session_id = "s1",
+    block_id = "b2",
+  }, {})
+  assert_eq(stats.moved, 1, "moved the tab that changed directory")
+  local selected = nil
+  for _, item in ipairs(state.performed) do
+    if item.action == "session.select" then
+      selected = item
+    end
+  end
+  assert_eq(selected ~= nil, true, "asked an app to follow the moved tab")
+  assert_eq(selected.client_id, "app-live", "selected on the app that accepts Remote Control")
+  assert_eq(selected.args.window_id, "w2", "kept the tab that changed directory selected")
+  local dest = nil
+  for _, sid in ipairs(state.session_order) do
+    local s = state.sessions[sid]
+    if s and s.label == "Home" then dest = sid end
+  end
+  assert_eq(selected.args.session_id, dest, "followed the tab into its new group")
 end)
 
 print(string.format("\nSummary: %d passed, %d failed", passed, failed))

@@ -85,6 +85,9 @@ function M._run(cfg, ctx, args)
   cfg = cfg or {}
   args = args or {}
   local t = strings.resolve(cfg.locale or "en")
+  if rex.args == nil then
+    watch.sync(cfg, false)
+  end
   local current_sid = (ctx and ctx.session_id) or rex.session_id
   local focus_block_id = (ctx and ctx.block_id) or rex.block_id
   local scanned, err = scan.workspace(current_sid, cfg, focus_block_id)
@@ -180,7 +183,7 @@ function M.setup(opts)
   end
 
   if rex.args == nil and not watch.is_config_check() then
-    watch.ensure_running(cfg)
+    watch.sync(cfg, true)
   end
 end
 

@@ -49,6 +49,15 @@ local function read_pid()
   return tonumber(line)
 end
 
+local function write_pid(pid)
+  if not pid then return end
+  local f = io.open(pid_path(), "w")
+  if f then
+    f:write(tostring(pid))
+    f:close()
+  end
+end
+
 local function kill_bin()
   if io.open("/bin/kill", "r") then
     return "/bin/kill"
@@ -56,15 +65,38 @@ local function kill_bin()
   return "kill"
 end
 
-local function pid_alive(pid)
-  if not pid or not rex.exec then return false end
-  local r = rex.exec({ kill_bin(), "-0", tostring(pid) })
-  return r and r.ok
+local function process_command(pid)
+  if not pid or not rex.exec then return nil end
+  local r = rex.exec({ "ps", "-o", "command=", "-p", tostring(pid) })
+  if r and r.ok and r.stdout and r.stdout ~= "" then
+    return (r.stdout:gsub("%s+$", ""))
+  end
+  return nil
+end
+
+-- kill -0 is not enough: a reused pid can belong to an unrelated process.
+local function is_watcher(pid)
+  local cmd = process_command(pid)
+  return cmd ~= nil and cmd:find("auto_group.lua", 1, true) ~= nil
+end
+
+local function own_pid()
+  if not rex.exec then return nil end
+  local r = rex.exec({ "sh", "-c", "echo $PPID" })
+  if r and r.ok and r.stdout then
+    return tonumber((r.stdout:gsub("%s+$", "")))
+  end
+  return nil
+end
+
+local function testing()
+  return rawget(_G, "AUTO_GROUP_TEST") == true
 end
 
 function M.stop()
+  if testing() then return end
   local pid = read_pid()
-  if pid and pid_alive(pid) then
+  if pid and is_watcher(pid) then
     rex.exec({ kill_bin(), tostring(pid) })
   end
   os.remove(pid_path())
@@ -137,6 +169,7 @@ function M.is_config_check()
 end
 
 function M.start(cfg)
+  if testing() then return end
   M.stop()
   local script = entry_path()
   if not file_readable(script) then
@@ -163,22 +196,29 @@ function M.start(cfg)
   end
 
   if h.pid then
-    local f = io.open(pid_path(), "w")
-    if f then
-      f:write(tostring(h.pid))
-      f:close()
-    end
+    write_pid(h.pid)
   end
 end
 
-function M.ensure_running(cfg)
+-- restart=true on config load, so the watcher picks up new arguments.
+-- restart=false on the shortcut, which only revives a watcher that died.
+function M.sync(cfg, restart)
   if not M.enabled(cfg) then
     M.stop()
     return
   end
-  -- Config load has no client, so Remote Control is checked by the watcher.
-  -- Restart so a config reload picks up the new watcher arguments.
-  M.start(cfg)
+  if restart then
+    M.start(cfg)
+    return
+  end
+  local pid = read_pid()
+  if not (pid and is_watcher(pid)) then
+    M.start(cfg)
+  end
+end
+
+function M.ensure_running(cfg)
+  M.sync(cfg, true)
 end
 
 local function script_cfg()
@@ -197,12 +237,19 @@ function M.listen(cfg)
     return
   end
 
+  local _, attach_err = rex.call("session.attach_all", { event_scope = "all" })
+  if attach_err then
+    log("error", "watcher could not attach to sessions: " .. tostring(attach_err))
+  end
+
+  local mypid = own_pid()
+  write_pid(mypid)
+
   if focus.remote_control_enabled() == false then
     focus.warn_remote_control(cfg)
   end
 
   local pending = {}
-  local ignore_block = {}
   local timer = nil
   local running = false
 
@@ -217,19 +264,18 @@ function M.listen(cfg)
     local batch = pending
     pending = {}
     for _, item in pairs(batch) do
-      local block_id = item.ctx and item.ctx.block_id
       if item.kind == "closed" then
         local ok, err = pcall(apply.cleanup_empty, cfg, item.ctx)
         if not ok then log("error", "cleanup failed: " .. tostring(err)) end
-      elseif not (block_id and ignore_block[block_id]) then
+      else
+        -- Transferring a tab emits window_created. Placing an already grouped
+        -- tab is a no-op, so those echoes do not need a one-second ignore
+        -- window that would also drop a real cd.
         local ok, result = pcall(apply.place, cfg, item.ctx, item.ev)
         if not ok then
           log("error", "place failed: " .. tostring(result))
-        elseif result and result.moved == 1 and block_id then
-          ignore_block[block_id] = true
-          rex.after(1.0, function()
-            ignore_block[block_id] = nil
-          end)
+        elseif result and result.error then
+          log("warn", "place failed: " .. tostring(result.error))
         end
       end
     end
@@ -263,13 +309,16 @@ function M.listen(cfg)
     schedule("closed", ctx, ev)
   end)
 
-  -- If this watcher dies, the next config reload starts it again. While it
-  -- is alive, restart only when the pid file no longer matches this process.
   if rex.every then
     rex.every(30, function()
       local pid = read_pid()
-      if pid and not pid_alive(pid) then
-        log("warn", "watcher pid is stale")
+      if mypid and pid and pid ~= mypid and is_watcher(pid) then
+        log("warn", "another watcher replaced this one")
+        if rex.stop then rex.stop(0) end
+        return
+      end
+      if mypid and (not pid or pid ~= mypid) then
+        write_pid(mypid)
       end
     end)
   end

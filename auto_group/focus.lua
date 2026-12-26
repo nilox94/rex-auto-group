@@ -8,37 +8,67 @@ local function log(level, message)
   end
 end
 
-function M.find_app_client()
+function M.app_clients()
   local ok, list = pcall(rex.call, "client.list", { kinds = { "app" } })
-  if not ok or not list then return nil end
+  local clients = {}
+  if not ok or not list then return clients end
   for _, client in ipairs(list.clients or {}) do
-    if client.client_id then
-      return client.client_id
+    if client.client_id and client.connection_state ~= "lost" then
+      table.insert(clients, client.client_id)
     end
   end
-  return nil
+  return clients
+end
+
+local function error_text(err)
+  if type(err) == "table" then
+    return tostring(err.message or err.code or err)
+  end
+  return tostring(err or "")
 end
 
 local function remote_control_refused(err)
-  local text = tostring(err or "")
+  local text = error_text(err)
   return text:find("Remote Control", 1, true) ~= nil
     or text:find("not accepting actions", 1, true) ~= nil
 end
 
--- Probe the app instead of reading a platform settings store. A refused
--- action means Remote Control is off; a missing app means unknown.
-function M.remote_control_enabled()
-  local app = M.find_app_client()
-  if not app then return nil end
+local function perform_probe(app, action)
   local ok, _, err = pcall(rex.call, "client.perform", {
     client_id = app,
-    action = "session.expand",
+    action = action,
     args = {},
     timeout_ms = 3000,
   })
-  if not ok then return nil end
-  if not err then return true end
-  if remote_control_refused(err) then return false end
+  if not ok then return nil, "probe failed" end
+  return err == nil, err
+end
+
+-- Probe the app instead of reading a platform settings store. A refused
+-- action means Remote Control is off; a missing app means unknown.
+-- client.update.status reports state and does not change the sidebar.
+-- session.expand is the fallback on older apps, and it can unfold a session.
+function M.remote_control_enabled()
+  local clients = M.app_clients()
+  if #clients == 0 then return nil end
+  local saw_refusal = false
+  for _, app in ipairs(clients) do
+    local enabled, err = perform_probe(app, "client.update.status")
+    if enabled == nil then return nil end
+    if not enabled and remote_control_refused(err) then
+      saw_refusal = true
+    elseif not enabled then
+      local text = error_text(err)
+      if text:find("not_supported", 1, true) or text:find("not supported", 1, true) then
+        enabled, err = perform_probe(app, "session.expand")
+        if enabled == nil then return nil end
+        if not enabled and remote_control_refused(err) then
+          saw_refusal = true
+        end
+      end
+    end
+  end
+  if saw_refusal then return false end
   return true
 end
 
@@ -72,24 +102,32 @@ end
 -- that just moved. The shortcut passes the tab named by the action context.
 function M.select_on_app(session_id, window_id, collapse_others)
   if not session_id then return end
-  local app = M.find_app_client()
   local args = { session_id = session_id, window_id = window_id }
-  if app then
-    local _, err = rex.call("client.perform", {
+  local clients = M.app_clients()
+  local selected = false
+  local last_err = nil
+  for _, app in ipairs(clients) do
+    local ok, _, err = pcall(rex.call, "client.perform", {
       client_id = app,
       action = "session.select",
       args = args,
     })
-    if err then
-      log("warn", "could not keep the current tab selected: " .. tostring(err))
+    if ok and not err then
+      selected = true
+      if collapse_others then
+        pcall(rex.call, "client.perform", {
+          client_id = app,
+          action = "session.collapse_others",
+          args = { session_id = session_id },
+        })
+      end
+    else
+      last_err = err or "select failed"
     end
-    if collapse_others then
-      rex.call("client.perform", {
-        client_id = app,
-        action = "session.collapse_others",
-        args = { session_id = session_id },
-      })
-    end
+  end
+  if selected then return end
+  if #clients > 0 then
+    log("warn", "could not keep the current tab selected: " .. tostring(last_err))
     return
   end
   if rex.client and rex.client.queue then
@@ -117,7 +155,7 @@ function M.restore(plan, collapse_others)
       if focus_sid then break end
     end
     if focus_sid then
-      rex.call("session.focus_window", {
+      pcall(rex.call, "session.focus_window", {
         session_id = focus_sid,
         window_id = plan.active_window_id,
       })
