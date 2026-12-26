@@ -1,0 +1,307 @@
+local names = require("auto_group.names")
+local plan_mod = require("auto_group.plan")
+local scan = require("auto_group.scan")
+local focus = require("auto_group.focus")
+local strings = require("auto_group.strings")
+
+local M = {}
+
+local function log(level, message)
+  if rex.log then
+    rex.log(level, "auto_group: " .. message)
+  end
+end
+
+function M.rewrite(plan, collapse_others, cfg)
+  cfg = cfg or {}
+  local actions = plan.actions or plan_mod.build_actions(plan, cfg)
+  local stats = {
+    moved = 0,
+    created = 0,
+    renamed = 0,
+    destroyed = 0,
+    labeled = 0,
+    skipped = #actions.skips,
+    groups = #plan.group_order,
+  }
+
+  if #plan.windows == 0 then
+    return stats
+  end
+
+  local target_for_group = {}
+  for name, sid in pairs(actions.targets) do
+    target_for_group[name] = sid
+  end
+
+  for _, item in ipairs(actions.renames) do
+    local _, err = rex.call("session.set_label", {
+      session_id = item.session_id,
+      label = item.to,
+    })
+    if not err then
+      stats.renamed = stats.renamed + 1
+    end
+  end
+
+  for _, item in ipairs(actions.creates) do
+    local created, err = rex.call("session.create", { label = item.label })
+    if created and created.session_id then
+      target_for_group[item.label] = created.session_id
+      stats.created = stats.created + 1
+    else
+      log("warn", "failed to create session " .. item.label .. ": " .. tostring(err))
+    end
+  end
+
+  for _, item in ipairs(actions.moves) do
+    local target_sid = target_for_group[item.to_label]
+    if target_sid and not tostring(target_sid):match("^create:") then
+      local is_active = plan.active_window_id ~= nil and item.window_id == plan.active_window_id
+      local _, err = rex.call("session.transfer_window", {
+        session_id = item.from_session_id,
+        window_id = item.window_id,
+        to_session_id = target_sid,
+        focus = is_active,
+      })
+      if not err then
+        stats.moved = stats.moved + 1
+      else
+        log("warn", "failed to transfer window " .. item.window_id .. ": " .. tostring(err))
+      end
+    end
+  end
+
+  for _, item in ipairs(actions.labels) do
+    local sid = item.session_id
+    for _, move in ipairs(actions.moves) do
+      if move.window_id == item.window_id then
+        sid = target_for_group[move.to_label] or sid
+        break
+      end
+    end
+    local _, err = rex.call("session.set_window_label", {
+      session_id = sid,
+      window_id = item.window_id,
+      label = item.to,
+    })
+    if not err then
+      stats.labeled = stats.labeled + 1
+    end
+  end
+
+  for _, item in ipairs(actions.destroys) do
+    local view = rex.call("session.view", { session_id = item.session_id })
+    if view and #(view.windows or {}) == 0 then
+      local _, err = rex.call("session.destroy", { session_id = item.session_id })
+      if not err then
+        stats.destroyed = stats.destroyed + 1
+      end
+    end
+  end
+
+  focus.restore(plan, collapse_others)
+  return stats
+end
+
+local function find_window_for_block(plan, session_id, block_id, window_id)
+  for _, win in ipairs(plan.windows) do
+    if window_id and win.window_id == window_id then
+      return win
+    end
+  end
+  if not block_id then return nil end
+  local view = rex.call("session.view", { session_id = session_id })
+  for _, win in ipairs((view and view.windows) or {}) do
+    if scan.window_contains_block(win, block_id) then
+      for _, item in ipairs(plan.windows) do
+        if item.window_id == win.window_id then
+          return item
+        end
+      end
+    end
+  end
+  return nil
+end
+
+local function session_labeled(plan, label)
+  for _, s in ipairs(plan.sessions) do
+    if s.label == label then
+      return s.session_id
+    end
+  end
+  return nil
+end
+
+local function session_windows(plan, session_id)
+  local windows = {}
+  for _, win in ipairs(plan.windows) do
+    if win.session_id == session_id then
+      table.insert(windows, win)
+    end
+  end
+  return windows
+end
+
+local function session_matches_group(plan, session_id, group)
+  local windows = session_windows(plan, session_id)
+  if #windows == 0 then return false end
+  for _, win in ipairs(windows) do
+    if win.skip or win.group ~= group then
+      return false
+    end
+  end
+  return true
+end
+
+local function destroy_if_empty(session_id, cfg, stats)
+  if cfg.cleanup_empty == false then return end
+  local view = rex.call("session.view", { session_id = session_id })
+  if view and #(view.windows or {}) == 0 then
+    local _, err = rex.call("session.destroy", { session_id = session_id })
+    if not err then
+      stats.destroyed = stats.destroyed + 1
+    end
+  end
+end
+
+local function maybe_label_window(cfg, win, session_id, group, stats)
+  if not plan_mod.label_default_tabs(cfg) then return end
+  if names.is_default_window_label(win.label) and win.label ~= group then
+    local _, err = rex.call("session.set_window_label", {
+      session_id = session_id,
+      window_id = win.window_id,
+      label = group,
+    })
+    if not err then
+      stats.labeled = stats.labeled + 1
+      win.label = group
+    end
+  end
+end
+
+-- Incremental placement for one tab. The shortcut is the only path that
+-- rewrites every group.
+function M.place(cfg, ctx, ev)
+  cfg = cfg or {}
+  ctx = ctx or {}
+  ev = ev or {}
+  local scanned, err = scan.workspace(ctx.session_id or rex.session_id, cfg, ctx.block_id)
+  if not scanned then
+    log("error", tostring(err))
+    return { error = err }
+  end
+
+  if scanned.active_in_ignored then
+    return { skipped = "ignored" }
+  end
+
+  local win = find_window_for_block(scanned, ctx.session_id, ctx.block_id, ev.window_id)
+  if not win then
+    return { skipped = "missing" }
+  end
+  if win.skip then
+    return { skipped = win.skip, window_id = win.window_id }
+  end
+
+  local stats = {
+    moved = 0,
+    created = 0,
+    labeled = 0,
+    destroyed = 0,
+    renamed = 0,
+    window_id = win.window_id,
+    block_id = ctx.block_id,
+    group = win.group,
+  }
+
+  local shown = focus.shown_window()
+  local follow = shown ~= nil and shown == win.window_id
+  local target_sid = session_labeled(scanned, win.group)
+
+  if not target_sid and plan_mod.rename_auto_sessions(cfg) then
+    local current = nil
+    for _, s in ipairs(scanned.sessions) do
+      if s.session_id == win.session_id then
+        current = s
+        break
+      end
+    end
+    if current and names.is_auto_session_label(current.label) and session_matches_group(scanned, win.session_id, win.group) then
+      local _, rename_err = rex.call("session.set_label", {
+        session_id = win.session_id,
+        label = win.group,
+      })
+      if not rename_err then
+        stats.renamed = 1
+        target_sid = win.session_id
+        win.session_label = win.group
+      end
+    end
+  end
+
+  if not target_sid then
+    local created, create_err = rex.call("session.create", { label = win.group })
+    if not created or not created.session_id then
+      return { error = create_err or "create failed" }
+    end
+    target_sid = created.session_id
+    stats.created = 1
+  end
+
+  if win.session_id ~= target_sid then
+    local from_sid = win.session_id
+    local _, move_err = rex.call("session.transfer_window", {
+      session_id = win.session_id,
+      window_id = win.window_id,
+      to_session_id = target_sid,
+      focus = follow,
+    })
+    if move_err then
+      return { error = move_err }
+    end
+    stats.moved = 1
+    win.session_id = target_sid
+    destroy_if_empty(from_sid, cfg, stats)
+  end
+
+  maybe_label_window(cfg, win, target_sid, win.group, stats)
+
+  if follow then
+    rex.call("session.focus_window", {
+      session_id = target_sid,
+      window_id = win.window_id,
+    })
+    focus.select_on_app(target_sid, win.window_id, cfg.auto_collapse == true)
+  end
+  return stats
+end
+
+function M.cleanup_empty(cfg, ctx)
+  cfg = cfg or {}
+  if cfg.cleanup_empty == false then
+    return { destroyed = 0 }
+  end
+  local t = strings.resolve(cfg.locale)
+  local attached, attach_err = scan.attach_all(t)
+  if not attached then
+    return { error = attach_err }
+  end
+  local sid = (ctx and ctx.session_id) or rex.session_id
+  local view = rex.call("session.view", { session_id = sid })
+  if view and #(view.windows or {}) == 0 then
+    local ignore = {}
+    for _, label in ipairs(cfg.ignore_sessions or {}) do
+      ignore[label] = true
+    end
+    if not ignore[view.label or ""] then
+      local _, err = rex.call("session.destroy", { session_id = sid })
+      if not err then
+        return { destroyed = 1 }
+      end
+    end
+  end
+  return { destroyed = 0 }
+end
+
+return M
