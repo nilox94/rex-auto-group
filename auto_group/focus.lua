@@ -9,8 +9,9 @@ local function log(level, message)
 end
 
 function M.find_app_client()
-  local list = rex.call("client.list", { kinds = { "app" } })
-  for _, client in ipairs((list and list.clients) or {}) do
+  local ok, list = pcall(rex.call, "client.list", { kinds = { "app" } })
+  if not ok or not list then return nil end
+  for _, client in ipairs(list.clients or {}) do
     if client.client_id then
       return client.client_id
     end
@@ -29,12 +30,13 @@ end
 function M.remote_control_enabled()
   local app = M.find_app_client()
   if not app then return nil end
-  local _, err = rex.call("client.perform", {
+  local ok, _, err = pcall(rex.call, "client.perform", {
     client_id = app,
     action = "session.expand",
     args = {},
     timeout_ms = 3000,
   })
+  if not ok then return nil end
   if not err then return true end
   if remote_control_refused(err) then return false end
   return true
