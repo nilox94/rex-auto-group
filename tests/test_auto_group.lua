@@ -52,6 +52,7 @@ local function make_mock_rex(initial_state)
     procs = initial_state.procs or {},
     pwds = initial_state.pwds or {},
     queued = {},
+    ops = {},
     next_id = 1,
     destroyed = {},
     transfers = {},
@@ -79,6 +80,7 @@ local function make_mock_rex(initial_state)
     client = {
       queue = function(action, args)
         table.insert(state.queued, { action = action, args = args })
+        table.insert(state.ops, action)
       end,
     },
     log = function() end,
@@ -169,6 +171,7 @@ local function make_mock_rex(initial_state)
           end
         end
         table.insert(state.destroyed, args.session_id)
+        table.insert(state.ops, "session.destroy")
         return {}
       elseif method == "session.focus_window" then
         local s = state.sessions[args.session_id]
@@ -288,6 +291,12 @@ test("full rewrite groups tabs, keeps order, and leaves user session names", fun
   assert_eq(kept_user_name, false, "user name was not reused as a project group")
   assert_eq(state.queued[1].action, "session.select", "focus restored")
   assert_eq(state.queued[1].args.window_id, "w2", "active window preserved")
+  local select_at, destroy_at = nil, nil
+  for i, op in ipairs(state.ops) do
+    if op == "session.select" and not select_at then select_at = i end
+    if op == "session.destroy" and not destroy_at then destroy_at = i end
+  end
+  assert_eq(select_at ~= nil and destroy_at ~= nil and select_at < destroy_at, true, "restored focus before destroying an empty session")
 end)
 
 test("ignored sessions stay untouched", function()
@@ -387,7 +396,6 @@ test("live grouping keeps the moved tab selected", function()
   _G.rex = mock
 
   local stats = plugin._place({
-    cleanup_empty = false,
     _file_exists = function() return false end,
   }, {
     session_id = "s2",
@@ -395,10 +403,16 @@ test("live grouping keeps the moved tab selected", function()
   }, {})
   assert_eq(stats.moved, 1, "moved the changed tab")
   assert_eq(#state.sessions["s1"].windows, 2, "tab joined proj-a")
-  assert_eq(#state.sessions["s2"].windows, 0, "source session emptied")
+  assert_eq(state.sessions["s2"], nil, "emptied source session was destroyed")
   assert_eq(state.queued[1].action, "session.select", "app followed the moved tab")
   assert_eq(state.queued[1].args.window_id, "w2", "selected the tab that changed")
   assert_eq(state.transfers[1].window_id, "w2", "moved the tab that changed")
+  local select_at, destroy_at = nil, nil
+  for i, op in ipairs(state.ops) do
+    if op == "session.select" and not select_at then select_at = i end
+    if op == "session.destroy" and not destroy_at then destroy_at = i end
+  end
+  assert_eq(select_at ~= nil and destroy_at ~= nil and select_at < destroy_at, true, "selected the moved tab before destroying the empty session")
 end)
 
 test("shortcut_mode runs without asking", function()

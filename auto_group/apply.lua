@@ -90,6 +90,11 @@ function M.rewrite(plan, collapse_others, cfg)
     end
   end
 
+  -- Select the shown tab before destroying an emptied session. Destroying
+  -- the session Rex.app is still showing flashes an empty pane, then the
+  -- app lands on another tab.
+  focus.restore(plan, collapse_others)
+
   for _, item in ipairs(actions.destroys) do
     local view = rex.call("session.view", { session_id = item.session_id })
     if view and #(view.windows or {}) == 0 then
@@ -100,7 +105,6 @@ function M.rewrite(plan, collapse_others, cfg)
     end
   end
 
-  focus.restore(plan, collapse_others)
   return stats
 end
 
@@ -250,8 +254,8 @@ function M.place(cfg, ctx, ev)
     stats.created = 1
   end
 
+  local from_sid = win.session_id
   if win.session_id ~= target_sid then
-    local from_sid = win.session_id
     local _, move_err = rex.call("session.transfer_window", {
       session_id = win.session_id,
       window_id = win.window_id,
@@ -263,18 +267,20 @@ function M.place(cfg, ctx, ev)
     end
     stats.moved = 1
     win.session_id = target_sid
-    destroy_if_empty(from_sid, cfg, stats)
   end
 
-  maybe_label_window(cfg, win, target_sid, win.group, stats)
-
   if stats.moved == 1 then
+    -- Follow the tab before the old session is destroyed. Otherwise the
+    -- app is left showing that session after its last tab has left.
     rex.call("session.focus_window", {
       session_id = target_sid,
       window_id = win.window_id,
     })
     focus.select_on_app(target_sid, win.window_id, cfg.auto_collapse == true)
+    destroy_if_empty(from_sid, cfg, stats)
   end
+
+  maybe_label_window(cfg, win, target_sid, win.group, stats)
   return stats
 end
 
