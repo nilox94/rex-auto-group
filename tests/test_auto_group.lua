@@ -355,6 +355,51 @@ test("setup opens the picker when shortcut_mode is unset", function()
   assert_eq(state.last_pick.items[1].detail, nil, "no default badge when shortcut_mode is nil")
 end)
 
+test("live grouping moves a tab without selecting it", function()
+  local mock, state = make_mock_rex({
+    current_session_id = "s1",
+    sessions = {
+      {
+        session_id = "s1",
+        label = "proj-a",
+        active_window_id = "w1",
+        windows = { make_win("w1", "b1", "proj-a") },
+      },
+      {
+        session_id = "s2",
+        label = "other",
+        active_window_id = "w2",
+        windows = { make_win("w2", "b2", "Window b2") },
+      },
+    },
+    pwds = {
+      b1 = { pwd = "/Users/dev/proj-a" },
+      b2 = { pwd = "/Users/dev/proj-a" },
+    },
+    procs = {
+      b1 = { home = "/Users/dev" },
+      b2 = { home = "/Users/dev" },
+    },
+  })
+  mock.exec = function()
+    return { ok = true, stdout = "other - other" }
+  end
+  _G.rex = mock
+
+  local stats = plugin._place({
+    cleanup_empty = false,
+    _file_exists = function() return false end,
+  }, {
+    session_id = "s2",
+    block_id = "b2",
+  }, {})
+  assert_eq(stats.moved, 1, "moved the changed tab")
+  assert_eq(#state.sessions["s1"].windows, 2, "tab joined proj-a")
+  assert_eq(#state.sessions["s2"].windows, 0, "source session emptied")
+  assert_eq(#state.queued, 0, "live grouping left the app selection alone")
+  assert_eq(state.transfers[1].window_id, "w2", "moved the tab that changed")
+end)
+
 test("shortcut_mode runs without asking", function()
   local mock, state = make_mock_rex({
     current_session_id = "s1",

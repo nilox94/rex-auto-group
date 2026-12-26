@@ -68,47 +68,8 @@ function M.warn_remote_control(cfg)
   notify(t.remote_title, t.remote_body)
 end
 
-local function front_window_title()
-  if not rex.exec then return nil end
-  local host = rex.host and rex.host() or nil
-  local platform = host and host.platform or nil
-  if platform == "macos" or (not platform and io.open("/usr/bin/osascript", "r")) then
-    local r = rex.exec({
-      "osascript", "-e",
-      'tell application "System Events" to tell process "Rex" to get name of front window',
-    })
-    if r and r.ok and r.stdout and r.stdout ~= "" then
-      return r.stdout:gsub("%s+$", "")
-    end
-  end
-  local linux = rex.exec({ "sh", "-c", "command -v xdotool >/dev/null && xdotool getactivewindow getwindowname" })
-  if linux and linux.ok and linux.stdout and linux.stdout ~= "" then
-    return linux.stdout:gsub("%s+$", "")
-  end
-  return nil
-end
-
--- Rex does not expose the app's selected session. Match the front window
--- title when the platform can read it. If it cannot, return nil and leave
--- the visible tab alone.
-function M.shown_window()
-  local title = front_window_title()
-  if not title then return nil end
-  local list = rex.call("session.list")
-  local best, best_len = nil, -1
-  for _, session in ipairs((list and list.sessions) or {}) do
-    local label = session.label or ""
-    local matched = title == label or title:sub(1, #label + 3) == label .. " - "
-    if label ~= "" and matched and #label > best_len then
-      best = session
-      best_len = #label
-    end
-  end
-  if not best then return nil end
-  local view = rex.call("session.view", { session_id = best.session_id })
-  return view and view.active_window_id or nil, best.session_id
-end
-
+-- Rex does not report which tab Rex.app is showing. Callers that know the
+-- shown tab, such as a shortcut action, pass that session and window here.
 function M.select_on_app(session_id, window_id, collapse_others)
   if not session_id then return end
   local app = M.find_app_client()
