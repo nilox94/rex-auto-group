@@ -32,3 +32,6 @@ jobs:
 
       - name: Lint install.sh
         run: shellcheck install.sh
+
+      - name: Check demo script syntax
+        run: python3 -m py_compile scripts/record_demo.py
