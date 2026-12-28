@@ -29,10 +29,8 @@ fi
 if ! grep -q 'require("auto_group")' "$INIT_PATH" && ! grep -q "require('auto_group')" "$INIT_PATH"; then
   cat >> "$INIT_PATH" <<'EOF'
 
--- Auto Group Sessions (Shift+Cmd+O)
-require("auto_group").setup{
-  auto_group = true,
-}
+-- Auto Group Sessions (Shift+Cmd+O). Live grouping is on by default.
+require("auto_group").setup{}
 EOF
   echo "Added require(\"auto_group\").setup{} to $INIT_PATH"
 else

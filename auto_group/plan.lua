@@ -24,7 +24,7 @@ function M.rename_auto_sessions(cfg)
 end
 
 function M.label_default_tabs(cfg)
-  return not cfg or cfg.label_default_tabs ~= false
+  return cfg ~= nil and cfg.label_default_tabs == true
 end
 
 function M.build_actions(plan, cfg)

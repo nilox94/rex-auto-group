@@ -10,7 +10,7 @@ local function log(level, message)
 end
 
 function M.enabled(cfg)
-  return cfg and cfg.auto_group == true
+  return cfg == nil or cfg.auto_group ~= false
 end
 
 local function module_root()

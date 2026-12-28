@@ -33,7 +33,7 @@ local function test(name, fn)
   end
 end
 
-local function make_win(wid, bid, label)
+local function make_win(wid, bid, label, owner)
   return {
     window_id = wid,
     label = label or ("Window " .. wid:gsub("%W", "")),
@@ -41,7 +41,7 @@ local function make_win(wid, bid, label)
     layers = {
       {
         blocks = {
-          { block_id = bid, creator_name = "com.superlogical.terminal" },
+          { block_id = bid, creator_name = "com.superlogical.terminal", owner = owner },
         },
       },
     },
@@ -67,6 +67,7 @@ local function make_mock_rex(initial_state)
     clients = initial_state.clients or {},
     refused_clients = initial_state.refused_clients or {},
     performed = {},
+    window_title = initial_state.window_title,
   }
 
   for _, s in ipairs(initial_state.sessions or {}) do
@@ -92,6 +93,19 @@ local function make_mock_rex(initial_state)
       end,
     },
     log = function() end,
+    sleep = function() end,
+    exec = setmetatable({
+      session = function()
+        return nil, "no session exec in tests"
+      end,
+    }, {
+      __call = function(_, cmd)
+        if cmd and cmd[1] == "osascript" then
+          return { ok = true, code = 0, stdout = (state.window_title or "") .. "\n", stderr = "" }
+        end
+        return { ok = true, code = 0, stdout = "", stderr = "" }
+      end,
+    }),
     action = function(def) state.registered_action = def end,
     bind = function(k, a) state.bound_key = { key = k, action = a } end,
     ui = {
@@ -209,6 +223,21 @@ local function make_mock_rex(initial_state)
           args = args.args,
         })
         table.insert(state.ops, args.action)
+        if args.action == "session.select" and args.args then
+          -- Rex.app keeps a claim on tabs it has already shown.
+          for _, s in pairs(state.sessions) do
+            for _, w in ipairs(s.windows or {}) do
+              if s.session_id == args.args.session_id and (not args.args.window_id or w.window_id == args.args.window_id) then
+                for _, layer in ipairs(w.layers or {}) do
+                  for _, block in ipairs(layer.blocks or {}) do
+                    block.owner = args.client_id
+                  end
+                end
+                state.window_title = (w.label or "") .. " - " .. (s.label or "")
+              end
+            end
+          end
+        end
         return { performed_by = args.client_id }
       elseif method == "block.method" then
         if args.method == "process" then
@@ -366,6 +395,41 @@ test("ignored sessions stay untouched", function()
   assert_eq(state.sessions["s2"].label, "proj-x", "auto session renamed")
 end)
 
+test("default tab names are only relabeled when label_default_tabs is on", function()
+  local function run(extra)
+    local mock, state = make_mock_rex({
+      current_session_id = "s1",
+      sessions = {
+        {
+          session_id = "s1",
+          label = "quiet-cliff",
+          active_window_id = "w1",
+          windows = { make_win("w1", "b1", "Window b1") },
+        },
+      },
+      pwds = { b1 = { pwd = "/Users/dev/proj-x" } },
+      procs = { b1 = { home = "/Users/dev" } },
+    })
+    _G.rex = mock
+    local cfg = { _file_exists = function() return false end }
+    for k, v in pairs(extra or {}) do cfg[k] = v end
+    local scanned = plugin._scan_workspace("s1", cfg)
+    return plugin._execute_rewrite(scanned, false, cfg), state
+  end
+
+  local stats = run()
+  assert_eq(stats.labeled, 0, "default tab name stays by default")
+  stats = run({ label_default_tabs = true })
+  assert_eq(stats.labeled, 1, "opt-in relabels the default tab name")
+end)
+
+test("live grouping is on unless auto_group = false", function()
+  local watch = require("auto_group.watch")
+  assert_eq(watch.enabled({}), true, "empty config enables the watcher")
+  assert_eq(watch.enabled({ auto_group = true }), true, "explicit true")
+  assert_eq(watch.enabled({ auto_group = false }), false, "explicit false opts out")
+end)
+
 test("setup opens the picker when shortcut_mode is unset", function()
   local mock, state = make_mock_rex({
     current_session_id = "s1",
@@ -391,6 +455,7 @@ test("setup opens the picker when shortcut_mode is unset", function()
   assert_eq(res.cancelled, true, "esc cancels")
   assert_eq(state.last_pick.items[1].id, "tidy_only", "group action is first")
   assert_eq(state.last_pick.items[1].detail, nil, "no default badge when shortcut_mode is nil")
+  assert_eq(state.last_pick.items[1].subtitle:find("demo(1)", 1, true) ~= nil, true, "first item previews the groups")
 end)
 
 test("live grouping keeps the moved tab selected", function()
@@ -654,6 +719,70 @@ test("disagreeing panes are left in place", function()
   }, {})
   assert_eq(stats.skipped, "panes", "did not move a split tab")
   assert_eq(#state.transfers, 0, "no transfer")
+end)
+
+test("rewrite without a shortcut context keeps the visible tab selected", function()
+  local mock, state = make_mock_rex({
+    clients = {
+      { client_id = "app-live", connection_state = "connected" },
+    },
+    window_title = "scratch - inbox",
+    sessions = {
+      {
+        session_id = "s0",
+        label = "Home",
+        active_window_id = "w0",
+        windows = {
+          make_win("w0", "b0", "Home", "app-live"),
+        },
+      },
+      {
+        session_id = "s1",
+        label = "inbox",
+        active_window_id = "w1",
+        windows = {
+          make_win("w1", "b1", "scratch", "app-live"),
+          make_win("w2", "b2", "frontend"),
+        },
+      },
+    },
+    pwds = {
+      b0 = { pwd = "/Users/dev" },
+      b1 = { pwd = "/tmp/scratch" },
+      b2 = { pwd = "/tmp/acme-shop/frontend" },
+    },
+    procs = {
+      b0 = { home = "/Users/dev" },
+      b1 = { home = "/Users/dev" },
+      b2 = { home = "/Users/dev" },
+    },
+  })
+  _G.rex = mock
+
+  plugin.setup({ shortcut_mode = "tidy_only", key = false, ignore_sessions = { "Home" } })
+  local res = state.registered_action.run({}, { mode = "tidy_only" })
+  assert_eq(res.moved, 2, "moved both inbox tabs")
+  assert_eq(state.sessions["s1"], nil, "destroyed the emptied inbox")
+  local selected = nil
+  for _, item in ipairs(state.performed) do
+    if item.action == "session.select" then
+      selected = item
+    end
+  end
+  assert_eq(selected ~= nil, true, "asked the app to keep the visible tab")
+  assert_eq(selected.args.window_id, "w1", "kept the tab that was on screen")
+  local dest = nil
+  for _, sid in ipairs(state.session_order) do
+    local s = state.sessions[sid]
+    if s and s.label == "scratch" then dest = sid end
+  end
+  assert_eq(selected.args.session_id, dest, "followed the visible tab into its new group")
+  local select_at, destroy_at = nil, nil
+  for i, op in ipairs(state.ops) do
+    if op == "session.select" and not select_at then select_at = i end
+    if op == "session.destroy" and not destroy_at then destroy_at = i end
+  end
+  assert_eq(select_at ~= nil and destroy_at ~= nil and select_at < destroy_at, true, "selected the visible tab before destroying inbox")
 end)
 
 test("live grouping selects the moved tab on the app that accepts Remote Control", function()

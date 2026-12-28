@@ -293,6 +293,7 @@ function M.place(cfg, ctx, ev)
       window_id = win.window_id,
     })
     focus.select_on_app(target_sid, win.window_id, cfg.auto_collapse == true)
+    focus.wait_until_showing(target_sid, win.window_id)
     destroy_if_empty(from_sid, cfg, stats)
   end
 

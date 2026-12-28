@@ -60,13 +60,13 @@ local function build_picker_items(preview, cfg, t)
   local group = {
     id = "tidy_only",
     title = t.opt_group_title,
-    subtitle = (mode == "tidy_only") and short or t.opt_group_sub,
+    subtitle = t.opt_group_sub,
     detail = (mode == "tidy_only") and t.badge_default or nil,
   }
   local group_collapse = {
     id = "tidy_and_collapse",
     title = t.opt_group_collapse_title,
-    subtitle = (mode == "tidy_and_collapse") and short or t.opt_group_collapse_sub,
+    subtitle = t.opt_group_collapse_sub,
     detail = (mode == "tidy_and_collapse") and t.badge_default or nil,
   }
   local collapse_only = {
@@ -75,21 +75,31 @@ local function build_picker_items(preview, cfg, t)
     subtitle = t.opt_collapse_only_sub,
   }
 
+  -- The first item is the one Enter picks, so it carries the preview.
+  local items = { group, group_collapse, collapse_only }
   if mode == "tidy_and_collapse" then
-    return { group_collapse, group, collapse_only }
+    items = { group_collapse, group, collapse_only }
   end
-  return { group, group_collapse, collapse_only }
+  items[1].subtitle = short
+  return items
 end
 
 function M._run(cfg, ctx, args)
   cfg = cfg or {}
   args = args or {}
-  local t = strings.resolve(cfg.locale or "en")
+  local t = strings.resolve(cfg.locale)
   if rex.args == nil then
     watch.sync(cfg, false)
   end
   local current_sid = (ctx and ctx.session_id) or rex.session_id
   local focus_block_id = (ctx and ctx.block_id) or rex.block_id
+  if not current_sid or not focus_block_id then
+    local visible = focus.visible_target()
+    if visible then
+      current_sid = current_sid or visible.session_id
+      focus_block_id = focus_block_id or visible.block_id
+    end
+  end
   local scanned, err = scan.workspace(current_sid, cfg, focus_block_id)
   if not scanned then
     if rex.log then
@@ -161,7 +171,7 @@ end
 
 function M.setup(opts)
   local cfg = opts or {}
-  local t = strings.resolve(cfg.locale or "en")
+  local t = strings.resolve(cfg.locale)
   local key = (cfg.key == nil) and "shift+cmd+o" or cfg.key
 
   rex.action{
