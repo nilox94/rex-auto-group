@@ -1,4 +1,4 @@
-# rex-auto-group
+# rex-autogroup
 
 English | [简体中文](README.zh-CN.md)
 
@@ -14,7 +14,7 @@ It is on by default. Install it and keep working. It never closes a running tab 
 
 ## Credits and what this fork adds
 
-`rex-auto-group` is a fork of [rex-tidy-sidebar](https://github.com/yuyongyan29-dev/rex-tidy-sidebar) by yuyongyan29-dev, and it builds directly on that work: the project grouping, the picker, the preview, and the `Shift+Cmd+O` regroup all come from the original. Thank you to yuyongyan29-dev for it.
+`rex-autogroup` is a fork of [rex-tidy-sidebar](https://github.com/yuyongyan29-dev/rex-tidy-sidebar) by yuyongyan29-dev, and it builds directly on that work: the project grouping, the picker, the preview, and the `Shift+Cmd+O` regroup all come from the original. Thank you to yuyongyan29-dev for it.
 
 This fork adds a live path. Alongside the shortcut, a tab is regrouped on its own when it changes directory, opens, or closes. Because that runs unattended, it also makes a few small choices:
 
@@ -30,13 +30,13 @@ This fork adds a live path. Alongside the shortcut, a tab is regrouped on its ow
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/nilox94/rex-auto-group/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/nilox94/rex-autogroup/main/install.sh | bash
 ```
 
-Or copy `auto_group.lua` and the `auto_group/` directory into `~/.config/rex/`, then add this to `~/.config/rex/init.lua`:
+Or copy `autogroup.lua` and the `autogroup/` directory into `~/.config/rex/`, then add this to `~/.config/rex/init.lua`:
 
 ```lua
-require("auto_group").setup{}
+require("autogroup").setup({})
 ```
 
 Reload with `rex config reload`. The installer reloads for you.
@@ -47,7 +47,7 @@ Remove its `require("tidy_sidebar")` line from `init.lua` first. Both plugins bi
 
 ### Uninstall
 
-Delete `auto_group.lua`, the `auto_group/` directory, and the `require("auto_group")` line from `~/.config/rex/init.lua`, then run `rex config reload`.
+Delete `autogroup.lua`, the `autogroup/` directory, and the `require("autogroup")` line from `~/.config/rex/init.lua`, then run `rex config reload`.
 
 ## How it works
 
@@ -65,7 +65,7 @@ All options are optional. These are the defaults:
 
 | Option | Default | Effect |
 |---|---|---|
-| `auto_group` | `true` | Follow directory changes and new or closed tabs. `false` turns live grouping off |
+| `autogroup` | `true` | Follow directory changes and new or closed tabs. `false` turns live grouping off |
 | `auto_collapse` | `false` | Collapse other sessions after a live move |
 | `group_by` | `"git_root"` | `"git_root"` or `"cwd"` |
 | `cleanup_empty` | `true` | Remove sessions left with no tabs |
@@ -81,34 +81,34 @@ All options are optional. These are the defaults:
 Example:
 
 ```lua
-require("auto_group").setup{
+require("autogroup").setup({
   shortcut_mode = "tidy_only",
   ignore_sessions = { "pinned" },
   aliases = {
     ["my-very-long-project-folder"] = "my-project",
   },
-}
+})
 ```
 
 ## Preview
 
 ```bash
-rex do -e 'print(rex.json.encode(rex.invoke("auto_group", { mode = "preview" })))'
+rex do -e 'print(rex.json.encode(rex.invoke("autogroup", { mode = "preview" })))'
 ```
 
 Lists the moves, creates, renames, labels, and skipped tabs without changing anything.
 
 ## Troubleshooting
 
-- **Tabs do not move.** The live watcher is a background process. Check that `~/.config/rex/auto_group.watch.pid` exists and the process is running. It logs through Rex, so run `rex server logs` and look for lines starting with `auto_group:`.
+- **Tabs do not move.** The live watcher is a background process. Check that `~/.config/rex/autogroup.watch.pid` exists and the process is running. It logs through Rex, so run `rex server logs` and look for lines starting with `autogroup:`.
 - **The tab moves but is not selected.** Turn on Remote Control in Rex Settings → General.
-- **Stop live grouping.** Set `auto_group = false` and run `rex config reload`.
+- **Stop live grouping.** Set `autogroup = false` and run `rex config reload`.
 
 ## Development
 
 ```bash
-lua tests/test_auto_group.lua
-rex do tests/test_auto_group.lua
+lua tests/test_autogroup.lua
+rex do tests/test_autogroup.lua
 ```
 
 The demo is recorded from the real Rex app with fictional sessions and directories. It needs macOS, `swiftc`, ffmpeg, and `pip install -r scripts/requirements.txt`. See the docstring in `scripts/record_demo.py` before running it, because it temporarily rewrites your Rex config.

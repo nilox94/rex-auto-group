@@ -49,7 +49,7 @@ REX_HELPER = Path(
 )
 
 DEMO_ROOT = Path("/tmp/demo").resolve()  # /private/tmp/demo; shells use it as HOME
-MARKER = ".rex-auto-group-demo"
+MARKER = ".rex-autogroup-demo"
 SESSIONS = ("acme-shop", "notes-app", "scratch")
 TABS = ("web", "api", "notes", "shell")
 KEPT_SESSIONS = {"Home"}
@@ -205,7 +205,7 @@ def watcher_pids():
     for line in out.splitlines():
         parts = line.strip().split(None, 2)
         if len(parts) == 3 and parts[1] == str(os.getuid()):
-            if "auto_group.lua" in parts[2] and "rex" in parts[2]:
+            if "autogroup.lua" in parts[2] and "rex" in parts[2]:
                 pids.append(int(parts[0]))
     return pids
 
@@ -216,7 +216,7 @@ def wait_for_watcher(timeout=6):
         if watcher_pids():
             return
         time.sleep(0.15)
-    raise RuntimeError("auto_group watcher did not start")
+    raise RuntimeError("autogroup watcher did not start")
 
 
 def preflight():
@@ -244,8 +244,8 @@ def current_selection():
 
 
 def write_demo_config():
-    # The defaults are the point: no auto_group, no options.
-    INIT_PATH.write_text('require("auto_group").setup{}\n')
+    # The defaults are the point: no autogroup, no options.
+    INIT_PATH.write_text('require("autogroup").setup{}\n')
     rex("config", "reload")
     time.sleep(0.8)
     wait_for_watcher()
@@ -636,7 +636,7 @@ def end_card():
               fill=(255, 255, 255), anchor="mm")
     draw.text((OUT_W / 2, OUT_H / 2 + 28), "Live grouping is on by default.", font=small,
               fill=(170, 178, 186), anchor="mm")
-    draw.text((OUT_W / 2, OUT_H - 44), "rex-auto-group", font=mono,
+    draw.text((OUT_W / 2, OUT_H - 44), "rex-autogroup", font=mono,
               fill=ACCENT, anchor="mm")
     return img
 
@@ -792,7 +792,7 @@ def restore():
         time.sleep(0.8)
         pids = watcher_pids()
         keep = None
-        pid_file = CONFIG_DIR / "auto_group.watch.pid"
+        pid_file = CONFIG_DIR / "autogroup.watch.pid"
         if pid_file.exists() and pid_file.read_text().strip().isdigit():
             keep = int(pid_file.read_text().strip())
         if len(pids) > 1:
@@ -834,7 +834,7 @@ def main():
          os.environ.get("PATH", "")]
     )
     state["rex"] = find_rex()
-    ui_bin = Path(tempfile.mkdtemp(prefix="rex-auto-group-ui-")) / "rex_ui"
+    ui_bin = Path(tempfile.mkdtemp(prefix="rex-autogroup-ui-")) / "rex_ui"
     run(["swiftc", "-O", str(SCRIPTS / "rex_ui.swift"), "-o", str(ui_bin)])
     state["ui"] = str(ui_bin)
 

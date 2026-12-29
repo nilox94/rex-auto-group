@@ -1,10 +1,10 @@
-local strings = require("auto_group.strings")
+local strings = require("autogroup.strings")
 
 local M = {}
 
 local function log(level, message)
   if rex.log then
-    rex.log(level, "auto_group: " .. message)
+    rex.log(level, "autogroup: " .. message)
   end
 end
 

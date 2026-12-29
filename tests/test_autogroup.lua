@@ -1,9 +1,9 @@
--- Unit tests for rex-auto-group.
--- Run with: lua tests/test_auto_group.lua
--- Or:       rex do tests/test_auto_group.lua
+-- Unit tests for rex-autogroup.
+-- Run with: lua tests/test_autogroup.lua
+-- Or:       rex do tests/test_autogroup.lua
 
 -- Keep setup() from stopping the live watcher while these tests run.
-AUTO_GROUP_TEST = true
+AUTOGROUP_TEST = true
 
 local root = "."
 local info = debug.getinfo(1, "S")
@@ -253,7 +253,7 @@ local function make_mock_rex(initial_state)
   return mock, state
 end
 
-local plugin = require("auto_group")
+local plugin = require("autogroup")
 
 test("pwd parsing accepts plain paths and file URLs", function()
   assert_eq(plugin._parse_pwd("file://area51.local/Users/nani/.config/rex"), "/Users/nani/.config/rex", "file host")
@@ -423,11 +423,11 @@ test("default tab names are only relabeled when label_default_tabs is on", funct
   assert_eq(stats.labeled, 1, "opt-in relabels the default tab name")
 end)
 
-test("live grouping is on unless auto_group = false", function()
-  local watch = require("auto_group.watch")
+test("live grouping is on unless autogroup = false", function()
+  local watch = require("autogroup.watch")
   assert_eq(watch.enabled({}), true, "empty config enables the watcher")
-  assert_eq(watch.enabled({ auto_group = true }), true, "explicit true")
-  assert_eq(watch.enabled({ auto_group = false }), false, "explicit false opts out")
+  assert_eq(watch.enabled({ autogroup = true }), true, "explicit true")
+  assert_eq(watch.enabled({ autogroup = false }), false, "explicit false opts out")
 end)
 
 test("setup opens the picker when shortcut_mode is unset", function()
@@ -447,9 +447,9 @@ test("setup opens the picker when shortcut_mode is unset", function()
   _G.rex = mock
 
   plugin.setup({ locale = "zh", key = "shift+cmd+o" })
-  assert_eq(state.registered_action.name, "auto_group", "action registered")
+  assert_eq(state.registered_action.name, "autogroup", "action registered")
   assert_eq(state.registered_action.args.mode, "string?", "mode stays optional")
-  assert_eq(state.bound_key.action, "auto_group", "shortcut bound to auto_group")
+  assert_eq(state.bound_key.action, "autogroup", "shortcut bound to autogroup")
 
   local res = state.registered_action.run({ session_id = "s1" }, {})
   assert_eq(res.cancelled, true, "esc cancels")
@@ -593,7 +593,7 @@ test("empty-session cleanup refuses to destroy a session that gained a tab", fun
     end,
   })
   _G.rex = mock
-  local apply = require("auto_group.apply")
+  local apply = require("autogroup.apply")
   local result = apply.cleanup_empty({}, { session_id = "s1" })
   assert_eq(result.destroyed, 0, "did not destroy a session that was no longer empty")
   assert_eq(state.sessions["s1"] ~= nil, true, "session kept")
@@ -796,16 +796,16 @@ test("live grouping selects the moved tab on the app that accepts Remote Control
     sessions = {
       {
         session_id = "s1",
-        label = "rex-auto-group",
+        label = "rex-autogroup",
         active_window_id = "w1",
         windows = {
-          make_win("w1", "b1", "rex-auto-group"),
-          make_win("w2", "b2", "rex-auto-group"),
+          make_win("w1", "b1", "rex-autogroup"),
+          make_win("w2", "b2", "rex-autogroup"),
         },
       },
     },
     pwds = {
-      b1 = { pwd = "/Users/dev/rex-auto-group" },
+      b1 = { pwd = "/Users/dev/rex-autogroup" },
       b2 = { pwd = "/Users/dev" },
     },
     procs = {

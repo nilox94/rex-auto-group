@@ -1,16 +1,16 @@
-local apply = require("auto_group.apply")
-local focus = require("auto_group.focus")
+local apply = require("autogroup.apply")
+local focus = require("autogroup.focus")
 
 local M = {}
 
 local function log(level, message)
   if rex.log then
-    rex.log(level, "auto_group: " .. message)
+    rex.log(level, "autogroup: " .. message)
   end
 end
 
 function M.enabled(cfg)
-  return cfg == nil or cfg.auto_group ~= false
+  return cfg == nil or cfg.autogroup ~= false
 end
 
 local function module_root()
@@ -19,8 +19,8 @@ local function module_root()
   if src and src:sub(1, 1) == "@" then
     local path = src:sub(2)
     local dir = path:match("^(.*)/[^/]+$") or "."
-    -- watch.lua lives in auto_group/, beside the installed auto_group.lua.
-    return dir:match("^(.*)/auto_group$") or dir
+    -- watch.lua lives in autogroup/, beside the installed autogroup.lua.
+    return dir:match("^(.*)/autogroup$") or dir
   end
   local config_home = os.getenv("XDG_CONFIG_HOME")
   if config_home and config_home ~= "" then
@@ -34,11 +34,11 @@ local function module_root()
 end
 
 local function entry_path()
-  return module_root() .. "/auto_group.lua"
+  return module_root() .. "/autogroup.lua"
 end
 
 local function pid_path()
-  return module_root() .. "/auto_group.watch.pid"
+  return module_root() .. "/autogroup.watch.pid"
 end
 
 local function read_pid()
@@ -77,7 +77,7 @@ end
 -- kill -0 is not enough: a reused pid can belong to an unrelated process.
 local function is_watcher(pid)
   local cmd = process_command(pid)
-  return cmd ~= nil and cmd:find("auto_group.lua", 1, true) ~= nil
+  return cmd ~= nil and cmd:find("autogroup.lua", 1, true) ~= nil
 end
 
 local function own_pid()
@@ -90,7 +90,7 @@ local function own_pid()
 end
 
 local function testing()
-  return rawget(_G, "AUTO_GROUP_TEST") == true
+  return rawget(_G, "AUTOGROUP_TEST") == true
 end
 
 function M.stop()
@@ -173,7 +173,7 @@ function M.start(cfg)
   M.stop()
   local script = entry_path()
   if not file_readable(script) then
-    log("warn", "cannot locate auto_group.lua for the watcher")
+    log("warn", "cannot locate autogroup.lua for the watcher")
     return
   end
   if not rex.json or not rex.exec or not rex.exec.start then

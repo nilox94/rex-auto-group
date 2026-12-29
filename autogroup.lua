@@ -1,5 +1,5 @@
 -- ============================================================================
---  rex-auto-group
+--  rex-autogroup
 --  Keep Rex tabs grouped by project.
 --  Forked from rex-tidy-sidebar by yuyongyan29-dev.
 --
@@ -24,13 +24,13 @@ end
 local root = plugin_root()
 package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path
 
-local strings = require("auto_group.strings")
-local scan = require("auto_group.scan")
-local plan_mod = require("auto_group.plan")
-local apply = require("auto_group.apply")
-local watch = require("auto_group.watch")
-local names = require("auto_group.names")
-local focus = require("auto_group.focus")
+local strings = require("autogroup.strings")
+local scan = require("autogroup.scan")
+local plan_mod = require("autogroup.plan")
+local apply = require("autogroup.apply")
+local watch = require("autogroup.watch")
+local names = require("autogroup.names")
+local focus = require("autogroup.focus")
 
 local M = {}
 
@@ -103,7 +103,7 @@ function M._run(cfg, ctx, args)
   local scanned, err = scan.workspace(current_sid, cfg, focus_block_id)
   if not scanned then
     if rex.log then
-      rex.log("error", "auto_group: " .. tostring(err))
+      rex.log("error", "autogroup: " .. tostring(err))
     end
     return { error = err }
   end
@@ -175,7 +175,7 @@ function M.setup(opts)
   local key = (cfg.key == nil) and "shift+cmd+o" or cfg.key
 
   rex.action{
-    name = "auto_group",
+    name = "autogroup",
     title = t.action_title,
     description = t.action_desc,
     category = "Session",
@@ -189,7 +189,7 @@ function M.setup(opts)
   }
 
   if key and key ~= "" and key ~= false then
-    rex.bind(key, "auto_group")
+    rex.bind(key, "autogroup")
   end
 
   if rex.args == nil and not watch.is_config_check() then

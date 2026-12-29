@@ -1,5 +1,5 @@
-local names = require("auto_group.names")
-local strings = require("auto_group.strings")
+local names = require("autogroup.names")
+local strings = require("autogroup.strings")
 
 local M = {}
 

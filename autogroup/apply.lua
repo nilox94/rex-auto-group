@@ -1,14 +1,14 @@
-local names = require("auto_group.names")
-local plan_mod = require("auto_group.plan")
-local scan = require("auto_group.scan")
-local focus = require("auto_group.focus")
-local strings = require("auto_group.strings")
+local names = require("autogroup.names")
+local plan_mod = require("autogroup.plan")
+local scan = require("autogroup.scan")
+local focus = require("autogroup.focus")
+local strings = require("autogroup.strings")
 
 local M = {}
 
 local function log(level, message)
   if rex.log then
-    rex.log(level, "auto_group: " .. message)
+    rex.log(level, "autogroup: " .. message)
   end
 end
 

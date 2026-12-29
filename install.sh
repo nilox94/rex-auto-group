@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_URL="${REX_AUTO_GROUP_REPO_URL:-https://raw.githubusercontent.com/nilox94/rex-auto-group/main}"
+REPO_URL="${REX_AUTOGROUP_REPO_URL:-https://raw.githubusercontent.com/nilox94/rex-autogroup/main}"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/rex"
 INIT_PATH="$CONFIG_DIR/init.lua"
 
-mkdir -p "$CONFIG_DIR/auto_group"
+mkdir -p "$CONFIG_DIR/autogroup"
 
 download() {
   local url="$1"
@@ -17,24 +17,24 @@ download() {
 }
 
 echo "Downloading Auto Group into $CONFIG_DIR"
-download "$REPO_URL/auto_group.lua" "$CONFIG_DIR/auto_group.lua"
+download "$REPO_URL/autogroup.lua" "$CONFIG_DIR/autogroup.lua"
 for file in strings.lua names.lua scan.lua plan.lua apply.lua focus.lua watch.lua; do
-  download "$REPO_URL/auto_group/$file" "$CONFIG_DIR/auto_group/$file"
+  download "$REPO_URL/autogroup/$file" "$CONFIG_DIR/autogroup/$file"
 done
 
 if [ ! -f "$INIT_PATH" ]; then
   touch "$INIT_PATH"
 fi
 
-if ! grep -q 'require("auto_group")' "$INIT_PATH" && ! grep -q "require('auto_group')" "$INIT_PATH"; then
+if ! grep -q 'require("autogroup")' "$INIT_PATH" && ! grep -q "require('autogroup')" "$INIT_PATH"; then
   cat >> "$INIT_PATH" <<'EOF'
 
 -- Auto Group Sessions (Shift+Cmd+O). Live grouping is on by default.
-require("auto_group").setup{}
+require("autogroup").setup{}
 EOF
-  echo "Added require(\"auto_group\").setup{} to $INIT_PATH"
+  echo "Added require(\"autogroup\").setup{} to $INIT_PATH"
 else
-  echo "auto_group is already configured in $INIT_PATH"
+  echo "autogroup is already configured in $INIT_PATH"
 fi
 
 if command -v rex >/dev/null 2>&1; then

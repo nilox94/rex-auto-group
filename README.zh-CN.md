@@ -1,4 +1,4 @@
-# rex-auto-group
+# rex-autogroup
 
 [English](README.md) | 简体中文
 
@@ -14,7 +14,7 @@
 
 ## 致谢，以及这个分支新增了什么
 
-`rex-auto-group` 是 [rex-tidy-sidebar](https://github.com/yuyongyan29-dev/rex-tidy-sidebar) 的分支，原作者为 yuyongyan29-dev，它直接建立在原作的基础上：按项目归类、选择菜单、预览以及 `Shift+Cmd+O` 重新归类都来自原插件。感谢 yuyongyan29-dev。
+`rex-autogroup` 是 [rex-tidy-sidebar](https://github.com/yuyongyan29-dev/rex-tidy-sidebar) 的分支，原作者为 yuyongyan29-dev，它直接建立在原作的基础上：按项目归类、选择菜单、预览以及 `Shift+Cmd+O` 重新归类都来自原插件。感谢 yuyongyan29-dev。
 
 这个分支增加了实时路径。除了快捷键，标签页在切换目录、打开或关闭时会自动重新归类。因为这一步无需人工操作，它还做了几个小的选择：
 
@@ -30,13 +30,13 @@
 ## 安装
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/nilox94/rex-auto-group/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/nilox94/rex-autogroup/main/install.sh | bash
 ```
 
-或者把 `auto_group.lua` 和 `auto_group/` 目录复制到 `~/.config/rex/`，然后在 `~/.config/rex/init.lua` 中加入：
+或者把 `autogroup.lua` 和 `autogroup/` 目录复制到 `~/.config/rex/`，然后在 `~/.config/rex/init.lua` 中加入：
 
 ```lua
-require("auto_group").setup{}
+require("autogroup").setup{}
 ```
 
 执行 `rex config reload` 使其生效。安装脚本会替你重新加载。
@@ -47,7 +47,7 @@ require("auto_group").setup{}
 
 ### 卸载
 
-删除 `auto_group.lua`、`auto_group/` 目录，以及 `~/.config/rex/init.lua` 中的 `require("auto_group")`，然后执行 `rex config reload`。
+删除 `autogroup.lua`、`autogroup/` 目录，以及 `~/.config/rex/init.lua` 中的 `require("autogroup")`，然后执行 `rex config reload`。
 
 ## 工作方式
 
@@ -65,7 +65,7 @@ require("auto_group").setup{}
 
 | 选项 | 默认值 | 作用 |
 |---|---|---|
-| `auto_group` | `true` | 跟随目录变化以及标签页的新建和关闭。设为 `false` 关闭实时归类 |
+| `autogroup` | `true` | 跟随目录变化以及标签页的新建和关闭。设为 `false` 关闭实时归类 |
 | `auto_collapse` | `false` | 实时移动之后收起其他会话 |
 | `group_by` | `"git_root"` | `"git_root"` 或 `"cwd"` |
 | `cleanup_empty` | `true` | 删除没有标签页的会话 |
@@ -81,7 +81,7 @@ require("auto_group").setup{}
 示例：
 
 ```lua
-require("auto_group").setup{
+require("autogroup").setup{
   shortcut_mode = "tidy_only",
   ignore_sessions = { "pinned" },
   aliases = {
@@ -93,22 +93,22 @@ require("auto_group").setup{
 ## 预览
 
 ```bash
-rex do -e 'print(rex.json.encode(rex.invoke("auto_group", { mode = "preview" })))'
+rex do -e 'print(rex.json.encode(rex.invoke("autogroup", { mode = "preview" })))'
 ```
 
 列出将要执行的移动、创建、重命名、标记和跳过的标签页，不会做任何修改。
 
 ## 故障排查
 
-- **标签页没有移动。** 实时监听是一个后台进程。检查 `~/.config/rex/auto_group.watch.pid` 是否存在，对应进程是否在运行。日志通过 Rex 输出，执行 `rex server logs` 并查找以 `auto_group:` 开头的行。
+- **标签页没有移动。** 实时监听是一个后台进程。检查 `~/.config/rex/autogroup.watch.pid` 是否存在，对应进程是否在运行。日志通过 Rex 输出，执行 `rex server logs` 并查找以 `autogroup:` 开头的行。
 - **标签页移动了但没有选中。** 在 Rex 设置 → 通用 中打开远程控制。
-- **停止实时归类。** 设置 `auto_group = false`，然后执行 `rex config reload`。
+- **停止实时归类。** 设置 `autogroup = false`，然后执行 `rex config reload`。
 
 ## 开发
 
 ```bash
-lua tests/test_auto_group.lua
-rex do tests/test_auto_group.lua
+lua tests/test_autogroup.lua
+rex do tests/test_autogroup.lua
 ```
 
 演示视频录自真实的 Rex 应用，会话和目录都是虚构的。需要 macOS、`swiftc`、ffmpeg，以及 `pip install -r scripts/requirements.txt`。运行前请先看 `scripts/record_demo.py` 的文档字符串，因为它会临时改写你的 Rex 配置。

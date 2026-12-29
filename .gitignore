@@ -1,5 +1,5 @@
-auto_group.watch.pid
-auto_group.watch.log
+autogroup.watch.pid
+autogroup.watch.log
 tidy_sidebar.watch.pid
 .demo-work/
 .venv/
