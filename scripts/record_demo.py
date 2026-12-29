@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record docs/demo.mp4 and docs/demo.gif from the real Rex app.
+"""Record demo.mp4 and demo.gif (into .demo-work/out/) from the real Rex app.
 
 The demo makes one claim: a tab moves into its project when you `cd`.
 Everything on screen is fictional: sessions, tabs, and directories are created
@@ -39,7 +39,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
-DOCS = ROOT / "docs"
+OUT_DIR = ROOT / ".demo-work" / "out"
 LAST = ROOT / ".demo-work" / "last"
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "rex"
 INIT_PATH = CONFIG_DIR / "init.lua"
@@ -119,18 +119,10 @@ def run(cmd, check=True, env=None):
 
 
 def find_ffmpeg():
-    found = shutil.which("ffmpeg")
+    found = os.environ.get("FFMPEG") or shutil.which("ffmpeg")
     if found:
         return found
-    versions = (
-        Path.home()
-        / "Library/Application Support/Open Design/launcher/channels/stable/namespaces/release-stable/versions"
-    )
-    pattern = "*/payload/Open Design.app/Contents/Resources/app/node_modules/@ffmpeg-installer/darwin-arm64/ffmpeg"
-    matches = sorted(p for p in versions.glob(pattern) if os.access(p, os.X_OK))
-    if matches:
-        return str(matches[-1])
-    raise RuntimeError("ffmpeg not found")
+    raise RuntimeError("ffmpeg not found: brew install ffmpeg, or set FFMPEG=/path/to/ffmpeg")
 
 
 def find_rex():
@@ -245,7 +237,7 @@ def current_selection():
 
 def write_demo_config():
     # The defaults are the point: no autogroup, no options.
-    INIT_PATH.write_text('require("autogroup").setup{}\n')
+    INIT_PATH.write_text('require("autogroup").setup({})\n')
     rex("config", "reload")
     time.sleep(0.8)
     wait_for_watcher()
@@ -696,8 +688,8 @@ def render(run_dir):
     sheet = []
     last_main = None
 
-    out_mp4 = DOCS / "demo.mp4"
-    DOCS.mkdir(exist_ok=True)
+    out_mp4 = OUT_DIR / "demo.mp4"
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     encoder = subprocess.Popen(
         [
             state["ffmpeg"], "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -762,7 +754,7 @@ def render(run_dir):
         "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"
     )
     run([state["ffmpeg"], "-v", "error", "-y", "-i", str(out_mp4), "-vf", palette,
-         "-loop", "0", str(DOCS / "demo.gif")])
+         "-loop", "0", str(OUT_DIR / "demo.gif")])
 
     cols = 3
     rows = (len(sheet) + cols - 1) // cols
@@ -772,7 +764,7 @@ def render(run_dir):
     contact.save(run_dir / "review.png")
     total = (n_main + n_end) / FPS
     log(f"wrote {out_mp4} ({out_mp4.stat().st_size // 1024} KB, {total:.1f}s), "
-        f"{DOCS / 'demo.gif'} ({(DOCS / 'demo.gif').stat().st_size // 1024} KB)")
+        f"{OUT_DIR / 'demo.gif'} ({(OUT_DIR / 'demo.gif').stat().st_size // 1024} KB)")
     log(f"contact sheet: {run_dir / 'review.png'}")
 
 
