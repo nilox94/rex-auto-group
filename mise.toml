@@ -1,0 +1,46 @@
+# Tool versions and tasks for development. `mise install` fetches the tools and
+# `mise tasks` lists the tasks. CI runs the same `check` task.
+
+[tools]
+# Rex runs Lua 5.1, so the tests do too.
+lua = "5.1.5"
+stylua = "2.7.0"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+
+[tasks.fmt]
+description = "Format the Lua and shell sources"
+run = [
+  "stylua lua tests",
+  "shfmt -w install.sh tests/install_test.sh scripts/publish_media.sh",
+]
+
+[tasks.lint]
+description = "Check formatting and syntax without changing anything"
+run = [
+  "stylua --check lua tests",
+  "shfmt -d install.sh tests/install_test.sh scripts/publish_media.sh",
+  "shellcheck install.sh tests/install_test.sh scripts/publish_media.sh",
+  "luac -p lua/autogroup/*.lua tests/test_autogroup.lua",
+  "python3 -c \"import ast; ast.parse(open('scripts/record_demo.py').read())\"",
+]
+
+[tasks.test]
+description = "Run the unit tests and the installer tests"
+run = ["lua tests/test_autogroup.lua", "sh tests/install_test.sh"]
+
+[tasks.check]
+description = "Everything CI runs"
+depends = ["lint", "test"]
+
+[tasks.demo]
+description = "Record the demo from the real Rex app into .demo-work/out (macOS; read the docstring first)"
+run = [
+  "python3 -m venv .venv",
+  ".venv/bin/pip install --quiet -r scripts/requirements.txt",
+  ".venv/bin/python scripts/record_demo.py",
+]
+
+[tasks.media]
+description = "Publish .demo-work/out to the media branch that the README links to"
+run = "sh scripts/publish_media.sh"

@@ -5,33 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install Lua 5.1 and ShellCheck
-        run: sudo apt-get update && sudo apt-get install -y lua5.1 shellcheck
+      # Installs the tools pinned in mise.toml, so CI and a laptop use the same versions.
+      - uses: jdx/mise-action@v2
 
-      - name: Check Lua syntax
-        run: |
-          luac5.1 -p autogroup.lua
-          luac5.1 -p autogroup/strings.lua
-          luac5.1 -p autogroup/names.lua
-          luac5.1 -p autogroup/scan.lua
-          luac5.1 -p autogroup/plan.lua
-          luac5.1 -p autogroup/apply.lua
-          luac5.1 -p autogroup/focus.lua
-          luac5.1 -p autogroup/watch.lua
-          luac5.1 -p tests/test_autogroup.lua
-
-      - name: Run unit tests
-        run: lua5.1 tests/test_autogroup.lua
-
-      - name: Lint install.sh
-        run: shellcheck install.sh
-
-      - name: Check demo script syntax
-        run: python3 -m py_compile scripts/record_demo.py
+      - run: mise run check
