@@ -5,10 +5,10 @@ English | [简体中文](README.zh-CN.md)
 **Keep [Rex](https://www.superlogical.com/rex) tabs in their project's session. `cd` into a project and the tab follows.**
 
 <p align="center">
-  <img src="docs/demo.gif" alt="A tab named shell starts in the scratch session. Typing cd ~/acme-shop/web moves it into the acme-shop session, and cd ~/notes-app moves it into notes-app." width="800">
+  <img src="https://raw.githubusercontent.com/nilox94/rex-autogroup/media/demo.gif" alt="A tab named shell starts in the scratch session. Typing cd ~/acme-shop/web moves it into the acme-shop session, and cd ~/notes-app moves it into notes-app." width="800">
 </p>
 
-<p align="center"><a href="docs/demo.mp4">Watch the demo as MP4</a></p>
+<p align="center"><a href="https://raw.githubusercontent.com/nilox94/rex-autogroup/media/demo.mp4">Watch the demo as MP4</a></p>
 
 It is on by default. Install it and keep working. It never closes a running tab or pane.
 
@@ -24,30 +24,66 @@ This fork adds a live path. Alongside the shortcut, a tab is regrouped on its ow
 
 ## Requirements
 
-- Rex, with **Remote Control** turned on in Rex Settings → General.
-- Without Remote Control, grouping still works. The moved tab just does not stay selected, and the log says so.
+- Rex for Mac, tested with Rex 1.0.1.
+- **Remote Control** turned on in Rex Settings → General. Without it, grouping still works, but the moved tab does not stay selected, and the log says so.
 
 ## Install
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/nilox94/rex-autogroup/main/install.sh | bash
+### With the script
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/nilox94/rex-autogroup/main/install.sh | sh
 ```
 
-Or copy `autogroup.lua` and the `autogroup/` directory into `~/.config/rex/`, then add this to `~/.config/rex/init.lua`:
+Then choose Reload Config in Rex's command palette, or run `rex config reload`.
+
+The script puts a checkout of the latest release into `~/.local/share/rex/autogroup`, links its `lua/autogroup` folder into your Rex config folder and adds one line to the end of `init.lua`. When `init.lua` is a symlink or already loads autogroup, it prints the line and you add it yourself. It runs `rex config check` afterwards and takes the line out again if the check fails. Run it again to update.
+
+To remove what it added, and only that:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/nilox94/rex-autogroup/main/install.sh | sh -s -- --uninstall
+```
+
+### By hand
+
+```sh
+mkdir -p ~/.config/rex
+git clone --single-branch https://github.com/nilox94/rex-autogroup ~/.local/share/rex/autogroup
+ln -s ~/.local/share/rex/autogroup/lua/autogroup ~/.config/rex/autogroup
+```
+
+This follows `main`. For a [release](https://github.com/nilox94/rex-autogroup/releases), add `--branch` and its tag to `git clone`.
+
+Add this to `~/.config/rex/init.lua` and reload the config:
 
 ```lua
 require("autogroup").setup({})
 ```
 
-Reload with `rex config reload`. The installer reloads for you.
+To remove it, delete the link, the checkout and that line.
+
+### With Amber
+
+In your [Amber](https://github.com/rawnly/amber) setup:
+
+```lua
+amber.setup({
+  plugins = {
+    { "nilox94/rex-autogroup", main = "autogroup", opts = {} },
+  },
+})
+```
+
+`main` is needed because the repository is not called `autogroup.rex`. Amber has no uninstall command: delete the spec and run `amber clean`.
+
+I have loaded the plugin through Amber with `rex config check` and a `path` spec. I have not run `amber install` from GitHub, and I have not tried [rexd](https://github.com/tornikegomareli/rexd) or [rexpkg](https://github.com/bedirhangull/rexpkg). The layout follows what their documentation asks for.
+
+Whichever way you install, a plugin manager that removes the files does not stop the watcher this plugin starts. It notices within half a minute and stops itself.
 
 ### Coming from rex-tidy-sidebar
 
 Remove its `require("tidy_sidebar")` line from `init.lua` first. Both plugins bind `Shift+Cmd+O`.
-
-### Uninstall
-
-Delete `autogroup.lua`, the `autogroup/` directory, and the `require("autogroup")` line from `~/.config/rex/init.lua`, then run `rex config reload`.
 
 ## How it works
 
@@ -58,6 +94,8 @@ Delete `autogroup.lua`, the `autogroup/` directory, and the `require("autogroup"
 Projects are named by git root, so tabs in `repo/frontend` and `repo/backend` both group under `repo`. A tab in your home directory goes to `Home`.
 
 If `shortcut_mode` is unset, the shortcut opens a picker whose first entry previews what it would move. Set `shortcut_mode` to `"tidy_only"` or `"tidy_and_collapse"` to skip the picker.
+
+Live grouping runs in a small background process that `setup()` starts with `rex do`. Its process id is in `~/.local/state/rex/autogroup/watch.pid`.
 
 ## Configuration
 
@@ -92,30 +130,44 @@ require("autogroup").setup({
 
 ## Preview
 
-```bash
-rex do -e 'print(rex.json.encode(rex.invoke("autogroup", { mode = "preview" })))'
+```sh
+rex do autogroup mode=preview
 ```
 
 Lists the moves, creates, renames, labels, and skipped tabs without changing anything.
 
-## Troubleshooting
+## Something broken?
 
-- **Tabs do not move.** The live watcher is a background process. Check that `~/.config/rex/autogroup.watch.pid` exists and the process is running. It logs through Rex, so run `rex server logs` and look for lines starting with `autogroup:`.
+- **Tabs do not move.** Check that the watcher is running: `ps -p "$(cat ~/.local/state/rex/autogroup/watch.pid)"` should show a `rex do --all …/autogroup/watcher.lua` process. If it is not, run `rex config reload`. The log is `rex server logs`, and the plugin's lines start with `autogroup:`.
 - **The tab moves but is not selected.** Turn on Remote Control in Rex Settings → General.
 - **Stop live grouping.** Set `autogroup = false` and run `rex config reload`.
 
+To report a bug, [open an issue](https://github.com/nilox94/rex-autogroup/issues/new?template=bug.yml). The form asks for your Rex version and the output of `rex do autogroup mode=preview`.
+
+## Limits
+
+- Live grouping follows Rex's `terminal.pwd_changed` event. A tab whose program does not report its directory does not move.
+- The watcher is a separate process started with `rex.exec.start`. Rex is still in beta, and an update to it can break this plugin.
+- The shortcut regroups everything, including sessions you made by hand. Use `ignore_sessions` for the ones to leave alone, and `mode=preview` to look first.
+- Tested with Rex 1.0.1 on macOS. Other versions and platforms are untested.
+
 ## Development
 
-```bash
-lua tests/test_autogroup.lua
-rex do tests/test_autogroup.lua
+[mise](https://mise.jdx.dev) installs the pinned tools (Lua 5.1, which is what Rex runs, StyLua, ShellCheck and shfmt) and runs the tasks:
+
+```sh
+mise install
+mise run check   # what CI runs: formatting, syntax, unit tests, installer tests
+mise run fmt     # format the sources
 ```
 
-The demo is recorded from the real Rex app with fictional sessions and directories. It needs macOS, `swiftc`, ffmpeg, and `pip install -r scripts/requirements.txt`. See the docstring in `scripts/record_demo.py` before running it, because it temporarily rewrites your Rex config.
+Without mise, `lua tests/test_autogroup.lua` and `sh tests/install_test.sh` run the tests. The unit tests use a fake Rex. The installer tests run `install.sh` in throwaway home folders against a local fixture repository and a stub `rex`.
 
-```bash
-python3 scripts/record_demo.py
-```
+To work on the plugin in Rex, link `lua/autogroup` from your checkout into `~/.config/rex` and run `rex config reload` after a change.
+
+The demo is recorded from the real Rex app with fictional sessions and directories, and it lives on the `media` branch so a clone of `main` does not carry it. `mise run demo` needs macOS, `swiftc`, ffmpeg and Python 3. Read the docstring in `scripts/record_demo.py` first, because it temporarily rewrites your Rex config. `mise run media` then publishes the result.
+
+See the [changelog](CHANGELOG.md) for what changed in each release.
 
 ## License
 

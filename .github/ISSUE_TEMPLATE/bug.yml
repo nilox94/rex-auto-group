@@ -1,0 +1,37 @@
+name: Bug report
+description: Tabs do not move, move to the wrong session, or something else breaks
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: For example "after cd ~/code/shop the tab stayed in Home".
+    validations:
+      required: true
+  - type: input
+    id: rex
+    attributes:
+      label: Rex version
+      description: The first line of `rex version`.
+      placeholder: rex 1.0.1
+    validations:
+      required: true
+  - type: textarea
+    id: preview
+    attributes:
+      label: Output of the preview
+      description: Run `rex do autogroup mode=preview` in the tab that is wrong. It changes nothing. Replace anything private, such as folder names.
+      render: json
+  - type: textarea
+    id: watcher
+    attributes:
+      label: Is the watcher running?
+      description: Output of `ps -p "$(cat ~/.local/state/rex/autogroup/watch.pid)"`, and any `autogroup:` lines from `rex server logs`.
+      render: text
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your setup() call and how you installed it
+      description: The `require("autogroup").setup(...)` line from init.lua, and whether you used the install script, a manual link, or a plugin manager.
+      render: lua
