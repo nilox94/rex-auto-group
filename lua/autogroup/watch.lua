@@ -13,45 +13,55 @@ function M.enabled(cfg)
   return cfg == nil or cfg.autogroup ~= false
 end
 
-local function module_root()
-  local info = debug.getinfo(module_root, "S")
+-- The directory of this plugin, wherever a package manager or a link put it.
+local function plugin_dir()
+  local info = debug.getinfo(plugin_dir, "S")
   local src = info and info.source
-  if src and src:sub(1, 1) == "@" then
-    local path = src:sub(2)
-    local dir = path:match("^(.*)/[^/]+$") or "."
-    -- watch.lua lives in autogroup/, beside the installed autogroup.lua.
-    return dir:match("^(.*)/autogroup$") or dir
+  -- Plain Lua reports "@path"; Rex reports the bare path.
+  if not src or src:find("\n", 1, true) or src:sub(1, 1) == "=" then
+    return nil
   end
-  local config_home = os.getenv("XDG_CONFIG_HOME")
-  if config_home and config_home ~= "" then
-    return config_home .. "/rex"
-  end
-  local home = os.getenv("HOME")
-  if home and home ~= "" then
-    return home .. "/.config/rex"
-  end
-  return "."
+  return (src:gsub("^@", "")):match("^(.*)/[^/]+$") or "."
 end
 
 local function entry_path()
-  return module_root() .. "/autogroup.lua"
+  local dir = plugin_dir()
+  return dir and (dir .. "/watcher.lua") or nil
+end
+
+-- Process state lives outside the plugin directory, which a package manager owns.
+local function state_dir()
+  local base = os.getenv("XDG_STATE_HOME")
+  if not base or base == "" then
+    local home = os.getenv("HOME")
+    base = ((home and home ~= "") and home or ".") .. "/.local/state"
+  end
+  return base .. "/rex/autogroup"
 end
 
 local function pid_path()
-  return module_root() .. "/autogroup.watch.pid"
+  return state_dir() .. "/watch.pid"
 end
 
 local function read_pid()
   local f = io.open(pid_path(), "r")
-  if not f then return nil end
+  if not f then
+    return nil
+  end
   local line = f:read("*l")
   f:close()
   return tonumber(line)
 end
 
 local function write_pid(pid)
-  if not pid then return end
+  if not pid then
+    return
+  end
   local f = io.open(pid_path(), "w")
+  if not f and rex.exec then
+    rex.exec({ "mkdir", "-p", state_dir() })
+    f = io.open(pid_path(), "w")
+  end
   if f then
     f:write(tostring(pid))
     f:close()
@@ -66,7 +76,9 @@ local function kill_bin()
 end
 
 local function process_command(pid)
-  if not pid or not rex.exec then return nil end
+  if not pid or not rex.exec then
+    return nil
+  end
   local r = rex.exec({ "ps", "-o", "command=", "-p", tostring(pid) })
   if r and r.ok and r.stdout and r.stdout ~= "" then
     return (r.stdout:gsub("%s+$", ""))
@@ -77,11 +89,13 @@ end
 -- kill -0 is not enough: a reused pid can belong to an unrelated process.
 local function is_watcher(pid)
   local cmd = process_command(pid)
-  return cmd ~= nil and cmd:find("autogroup.lua", 1, true) ~= nil
+  return cmd ~= nil and cmd:find("/autogroup/watcher.lua", 1, true) ~= nil
 end
 
 local function own_pid()
-  if not rex.exec then return nil end
+  if not rex.exec then
+    return nil
+  end
   local r = rex.exec({ "sh", "-c", "echo $PPID" })
   if r and r.ok and r.stdout then
     return tonumber((r.stdout:gsub("%s+$", "")))
@@ -94,7 +108,9 @@ local function testing()
 end
 
 function M.stop()
-  if testing() then return end
+  if testing() then
+    return
+  end
   local pid = read_pid()
   if pid and is_watcher(pid) then
     rex.exec({ kill_bin(), tostring(pid) })
@@ -144,7 +160,10 @@ local function find_rex_bin()
 
   local home = os.getenv("HOME")
   if home and home ~= "" then
-    add(home .. "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex")
+    add(
+      home
+        .. "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+    )
     add(home .. "/.local/bin/rex")
   end
   add("/Applications/Rex.app/Contents/Resources/rex")
@@ -162,18 +181,24 @@ local function find_rex_bin()
 end
 
 function M.is_config_check()
-  if not rex.exec then return false end
+  if not rex.exec then
+    return false
+  end
   local r = rex.exec({ "sh", "-c", "ps -o command= -p $PPID" })
-  if not r or not r.stdout then return false end
+  if not r or not r.stdout then
+    return false
+  end
   return r.stdout:find("config check", 1, true) ~= nil
 end
 
 function M.start(cfg)
-  if testing() then return end
+  if testing() then
+    return
+  end
   M.stop()
   local script = entry_path()
-  if not file_readable(script) then
-    log("warn", "cannot locate autogroup.lua for the watcher")
+  if not script or not file_readable(script) then
+    log("warn", "cannot locate the watcher script")
     return
   end
   if not rex.json or not rex.exec or not rex.exec.start then
@@ -188,7 +213,12 @@ function M.start(cfg)
   end
 
   local h, start_err = rex.exec.start({
-    find_rex_bin(), "do", "--all", script, "--args", payload,
+    find_rex_bin(),
+    "do",
+    "--all",
+    script,
+    "--args",
+    payload,
   }, { detach = true, stdout = false, stderr = false })
   if not h then
     log("warn", "failed to start watcher: " .. tostring(start_err))
@@ -259,14 +289,18 @@ function M.listen(cfg)
 
   local function flush()
     timer = nil
-    if running then return end
+    if running then
+      return
+    end
     running = true
     local batch = pending
     pending = {}
     for _, item in pairs(batch) do
       if item.kind == "closed" then
         local ok, err = pcall(apply.cleanup_empty, cfg, item.ctx)
-        if not ok then log("error", "cleanup failed: " .. tostring(err)) end
+        if not ok then
+          log("error", "cleanup failed: " .. tostring(err))
+        end
       else
         -- Transferring a tab emits window_created. Placing an already grouped
         -- tab is a no-op, so those echoes do not need a one-second ignore
@@ -295,7 +329,9 @@ function M.listen(cfg)
       },
       ev = ev or {},
     }
-    if timer then timer:cancel() end
+    if timer then
+      timer:cancel()
+    end
     timer = rex.after(0.4, flush)
   end
 
@@ -310,11 +346,26 @@ function M.listen(cfg)
   end)
 
   if rex.every then
+    local entry = entry_path()
     rex.every(30, function()
+      -- A package manager removed or moved the plugin: nothing is left to
+      -- stop this process but itself.
+      if entry and not file_readable(entry) then
+        log("warn", "plugin files are gone, stopping the watcher")
+        if read_pid() == mypid then
+          os.remove(pid_path())
+        end
+        if rex.stop then
+          rex.stop(0)
+        end
+        return
+      end
       local pid = read_pid()
       if mypid and pid and pid ~= mypid and is_watcher(pid) then
         log("warn", "another watcher replaced this one")
-        if rex.stop then rex.stop(0) end
+        if rex.stop then
+          rex.stop(0)
+        end
         return
       end
       if mypid and (not pid or pid ~= mypid) then

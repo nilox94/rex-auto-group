@@ -12,8 +12,12 @@ local function make_set(list)
 end
 
 function M.window_contains_block(win, block_id)
-  if not win or not block_id then return false end
-  if win.focused_block_id == block_id then return true end
+  if not win or not block_id then
+    return false
+  end
+  if win.focused_block_id == block_id then
+    return true
+  end
   for _, layer in ipairs(win.layers or {}) do
     for _, blk in ipairs(layer.blocks or {}) do
       if blk.block_id == block_id then
@@ -77,7 +81,9 @@ local function cfg_for_cwd(cfg, cwd, block_id)
   end
   local cache = {}
   wrapped._file_exists = function(path)
-    if cache[path] ~= nil then return cache[path] end
+    if cache[path] ~= nil then
+      return cache[path]
+    end
     if names.file_exists(path) then
       cache[path] = true
       return true
@@ -103,15 +109,20 @@ local function detect_window_identity(session_id, session_label, win, cfg)
   local identities = {}
   for _, blk in ipairs(blocks) do
     local cwd, home = detect_block_cwd(session_id, blk.block_id)
-    table.insert(identities, names.group_identity_from_cwd(cwd, home, cfg_for_cwd(cfg, cwd, blk.block_id)) or {
-      fallback = session_label ~= "" and session_label or "Other",
-    })
+    table.insert(
+      identities,
+      names.group_identity_from_cwd(cwd, home, cfg_for_cwd(cfg, cwd, blk.block_id))
+        or {
+          fallback = session_label ~= "" and session_label or "Other",
+        }
+    )
   end
 
   local first = identities[1]
   for i = 2, #identities do
     local other = identities[i]
-    local same = (first.alias or first.base or first.fallback) == (other.alias or other.base or other.fallback)
+    local same = (first.alias or first.base or first.fallback)
+        == (other.alias or other.base or other.fallback)
       and first.target_dir == other.target_dir
     if not same then
       return nil, "panes"
@@ -133,15 +144,16 @@ end
 
 local function view_session(session_id)
   local view, err = rex.call("session.view", { session_id = session_id })
-  if view then return view, nil end
+  if view then
+    return view, nil
+  end
   view, err = rex.call("session.view", { session_id = session_id })
   return view, err
 end
 
 local function session_missing(err)
   local text = tostring(err or "")
-  return text:find("session_not_found", 1, true) ~= nil
-    or text:find("not_found", 1, true) ~= nil
+  return text:find("session_not_found", 1, true) ~= nil or text:find("not_found", 1, true) ~= nil
 end
 
 function M.workspace(current_session_id, cfg, focus_block_id)

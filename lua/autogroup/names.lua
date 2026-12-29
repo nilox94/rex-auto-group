@@ -4,51 +4,138 @@ local M = {}
 -- session is created without a name. These are the words observed from that
 -- generator. A user label such as my-app is left alone.
 local ADJECTIVES = {
-  amber = true, arid = true, bold = true, brave = true, calm = true,
-  cosmic = true, crisp = true, dawn = true, drifting = true, dusty = true,
-  eager = true, electric = true, fading = true, floral = true, gentle = true,
-  hidden = true, humming = true, icy = true, lively = true, lunar = true,
-  misty = true, morning = true, polished = true, quiet = true, restless = true,
-  rolling = true, shy = true, silent = true, solar = true, sparkling = true,
-  still = true, sunlit = true, tidal = true, twilight = true, wandering = true,
+  amber = true,
+  arid = true,
+  bold = true,
+  brave = true,
+  calm = true,
+  cosmic = true,
+  crisp = true,
+  dawn = true,
+  drifting = true,
+  dusty = true,
+  eager = true,
+  electric = true,
+  fading = true,
+  floral = true,
+  gentle = true,
+  hidden = true,
+  humming = true,
+  icy = true,
+  lively = true,
+  lunar = true,
+  misty = true,
+  morning = true,
+  polished = true,
+  quiet = true,
+  restless = true,
+  rolling = true,
+  shy = true,
+  silent = true,
+  solar = true,
+  sparkling = true,
+  still = true,
+  sunlit = true,
+  tidal = true,
+  twilight = true,
+  wandering = true,
   wispy = true,
 }
 
 local NOUNS = {
-  alcove = true, atoll = true, basin = true, bay = true, bluff = true,
-  brook = true, canyon = true, cedar = true, cliff = true, cove = true,
-  creek = true, delta = true, dune = true, ember = true, fjord = true,
-  forest = true, glade = true, grotto = true, harbour = true, hollow = true,
-  isle = true, lagoon = true, marsh = true, meadow = true, mesa = true,
-  moor = true, narrows = true, oasis = true, orchard = true, pine = true,
-  prairie = true, quarry = true, reef = true, ridge = true, river = true,
-  savanna = true, shoal = true, sierra = true, spire = true, steppe = true,
-  strait = true, summit = true, terrace = true, thicket = true, tundra = true,
-  vale = true, valley = true, willow = true,
+  alcove = true,
+  atoll = true,
+  basin = true,
+  bay = true,
+  bluff = true,
+  brook = true,
+  canyon = true,
+  cedar = true,
+  cliff = true,
+  cove = true,
+  creek = true,
+  delta = true,
+  dune = true,
+  ember = true,
+  fjord = true,
+  forest = true,
+  glade = true,
+  grotto = true,
+  harbour = true,
+  hollow = true,
+  isle = true,
+  lagoon = true,
+  marsh = true,
+  meadow = true,
+  mesa = true,
+  moor = true,
+  narrows = true,
+  oasis = true,
+  orchard = true,
+  pine = true,
+  prairie = true,
+  quarry = true,
+  reef = true,
+  ridge = true,
+  river = true,
+  savanna = true,
+  shoal = true,
+  sierra = true,
+  spire = true,
+  steppe = true,
+  strait = true,
+  summit = true,
+  terrace = true,
+  thicket = true,
+  tundra = true,
+  vale = true,
+  valley = true,
+  willow = true,
 }
 
 local SHELL_NAMES = {
-  zsh = true, bash = true, fish = true, sh = true, dash = true,
-  ksh = true, tcsh = true, csh = true, nu = true, pwsh = true,
-  powershell = true, login = true,
+  zsh = true,
+  bash = true,
+  fish = true,
+  sh = true,
+  dash = true,
+  ksh = true,
+  tcsh = true,
+  csh = true,
+  nu = true,
+  pwsh = true,
+  powershell = true,
+  login = true,
 }
 
 function M.trim_trailing_slash(path)
-  if not path or path == "" then return nil end
-  if path == "/" then return "/" end
+  if not path or path == "" then
+    return nil
+  end
+  if path == "/" then
+    return "/"
+  end
   return (path:gsub("/+$", ""))
 end
 
 function M.parent_dir(path)
-  if not path or path == "" or path == "/" then return nil end
+  if not path or path == "" or path == "/" then
+    return nil
+  end
   local parent = path:match("^(.*)/[^/]+$")
-  if not parent or parent == "" then return "/" end
+  if not parent or parent == "" then
+    return "/"
+  end
   return parent
 end
 
 function M.basename(path)
-  if not path or path == "" then return nil end
-  if path == "/" then return "/" end
+  if not path or path == "" then
+    return nil
+  end
+  if path == "/" then
+    return "/"
+  end
   return path:match("([^/]+)$")
 end
 
@@ -62,19 +149,25 @@ function M.file_exists(path)
 end
 
 local function url_decode(s)
-  if not s then return nil end
+  if not s then
+    return nil
+  end
   return (s:gsub("%%(%x%x)", function(hex)
     return string.char(tonumber(hex, 16))
   end))
 end
 
 function M.parse_pwd(value)
-  if not value or value == "" then return nil end
+  if not value or value == "" then
+    return nil
+  end
   if value:sub(1, 7) ~= "file://" then
     return M.trim_trailing_slash(value)
   end
   local rest = url_decode(value:sub(8))
-  if not rest or rest == "" then return nil end
+  if not rest or rest == "" then
+    return nil
+  end
   if rest:sub(1, 1) == "/" then
     return M.trim_trailing_slash(rest)
   end
@@ -83,19 +176,27 @@ function M.parse_pwd(value)
 end
 
 function M.is_auto_session_label(label)
-  if not label or label == "" then return true end
-  if label:match("^Window %x+$") then return true end
+  if not label or label == "" then
+    return true
+  end
+  if label:match("^Window %x+$") then
+    return true
+  end
   local adjective, noun = label:match("^([a-z]+)%-([a-z]+)$")
   return adjective ~= nil and ADJECTIVES[adjective] and NOUNS[noun] or false
 end
 
 function M.is_default_window_label(label)
-  if not label or label == "" then return true end
+  if not label or label == "" then
+    return true
+  end
   return label:match("^Window %x+$") ~= nil
 end
 
 local function process_name(proc)
-  if not proc then return nil end
+  if not proc then
+    return nil
+  end
   local name = proc.name or proc.argv0 or ""
   name = name:match("([^/]+)$") or name
   name = name:gsub("^%-", "")
@@ -108,7 +209,9 @@ local function is_shell_process(proc)
 end
 
 function M.shell_cwd(proc)
-  if not proc then return nil end
+  if not proc then
+    return nil
+  end
   if is_shell_process(proc.child) and proc.child.cwd and proc.child.cwd ~= "" then
     return proc.child.cwd
   end
@@ -135,7 +238,9 @@ local function find_git_root(dir, home, file_exists)
       return cur
     end
     local parent = M.parent_dir(cur)
-    if not parent or parent == cur then break end
+    if not parent or parent == cur then
+      break
+    end
     cur = parent
     depth = depth + 1
   end
@@ -147,7 +252,9 @@ function M.group_identity_from_cwd(cwd, home, cfg)
   local file_exists = cfg._file_exists or M.file_exists
   local parsed = M.parse_pwd(cwd)
   local norm_cwd = M.trim_trailing_slash(parsed)
-  if not norm_cwd then return nil end
+  if not norm_cwd then
+    return nil
+  end
 
   local aliases = cfg.aliases or {}
   if aliases[norm_cwd] then
@@ -185,7 +292,9 @@ end
 
 function M.group_name_from_cwd(cwd, home, cfg)
   local identity = M.group_identity_from_cwd(cwd, home, cfg)
-  if not identity then return nil end
+  if not identity then
+    return nil
+  end
   return identity.alias or identity.base
 end
 
@@ -194,10 +303,14 @@ local function path_suffix(path, parts)
   local cur = path
   for _ = 1, parts do
     local name = M.basename(cur)
-    if not name then break end
+    if not name then
+      break
+    end
     table.insert(bits, 1, name)
     cur = M.parent_dir(cur)
-    if not cur then break end
+    if not cur then
+      break
+    end
   end
   return table.concat(bits, "/")
 end
@@ -229,7 +342,9 @@ function M.assign_group_names(identities)
       local dirs = dirs_by_base[identity.base]
       local count = 0
       if dirs then
-        for _ in pairs(dirs) do count = count + 1 end
+        for _ in pairs(dirs) do
+          count = count + 1
+        end
       end
       if count > 1 then
         local parts = 2
@@ -242,7 +357,9 @@ function M.assign_group_names(identities)
               break
             end
           end
-          if unique then break end
+          if unique then
+            break
+          end
           parts = parts + 1
           candidate = path_suffix(identity.target_dir, parts)
         end

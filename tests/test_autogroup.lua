@@ -7,18 +7,30 @@ AUTOGROUP_TEST = true
 
 local root = "."
 local info = debug.getinfo(1, "S")
-if info and info.source and info.source:sub(1, 1) == "@" then
-  local path = info.source:sub(2)
-  root = path:match("^(.*)/tests/[^/]+$") or path:match("^(.*)/[^/]+$") or "."
+if info and info.source and not info.source:find("\n", 1, true) then
+  -- Plain Lua reports "@path"; Rex reports the bare path.
+  local path = (info.source:gsub("^@", ""))
+  root = path:match("^(.*)/tests/[^/]+$")
+    or (path:match("^tests/") and ".")
+    or path:match("^(.*)/[^/]+$")
+    or "."
 end
-package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path
+package.path = root .. "/lua/?.lua;" .. root .. "/lua/?/init.lua;" .. package.path
 
 local passed = 0
 local failed = 0
 
 local function assert_eq(actual, expected, msg)
   if actual ~= expected then
-    error(string.format("%s: expected %s, got %s", msg or "assert_eq", tostring(expected), tostring(actual)), 2)
+    error(
+      string.format(
+        "%s: expected %s, got %s",
+        msg or "assert_eq",
+        tostring(expected),
+        tostring(actual)
+      ),
+      2
+    )
   end
 end
 
@@ -106,8 +118,12 @@ local function make_mock_rex(initial_state)
         return { ok = true, code = 0, stdout = "", stderr = "" }
       end,
     }),
-    action = function(def) state.registered_action = def end,
-    bind = function(k, a) state.bound_key = { key = k, action = a } end,
+    action = function(def)
+      state.registered_action = def
+    end,
+    bind = function(k, a)
+      state.bound_key = { key = k, action = a }
+    end,
     ui = {
       pick = function(opts)
         state.last_pick = opts
@@ -140,7 +156,9 @@ local function make_mock_rex(initial_state)
           return nil, "stream is not attached to session " .. tostring(args.session_id)
         end
         local s = state.sessions[args.session_id]
-        if not s then return nil, "session_not_found" end
+        if not s then
+          return nil, "session_not_found"
+        end
         return {
           session_id = s.session_id,
           label = s.label,
@@ -190,7 +208,10 @@ local function make_mock_rex(initial_state)
         if args.focus then
           dst.active_window_id = moved.window_id
         end
-        table.insert(state.transfers, { from = args.session_id, to = args.to_session_id, window_id = args.window_id })
+        table.insert(
+          state.transfers,
+          { from = args.session_id, to = args.to_session_id, window_id = args.window_id }
+        )
         return { revision = 1, to_revision = 1 }
       elseif method == "session.destroy" then
         local s = state.sessions[args.session_id]
@@ -207,7 +228,9 @@ local function make_mock_rex(initial_state)
         return {}
       elseif method == "session.focus_window" then
         local s = state.sessions[args.session_id]
-        if s then s.active_window_id = args.window_id end
+        if s then
+          s.active_window_id = args.window_id
+        end
         return {}
       elseif method == "session.move" then
         error("group order must stay stable")
@@ -215,7 +238,8 @@ local function make_mock_rex(initial_state)
         return { clients = state.clients }
       elseif method == "client.perform" then
         if state.refused_clients[args.client_id] then
-          return nil, "Rex.app is not accepting actions. Turn on Remote Control in its Settings under General. (status=403 code=refused)"
+          return nil,
+            "Rex.app is not accepting actions. Turn on Remote Control in its Settings under General. (status=403 code=refused)"
         end
         table.insert(state.performed, {
           client_id = args.client_id,
@@ -227,7 +251,10 @@ local function make_mock_rex(initial_state)
           -- Rex.app keeps a claim on tabs it has already shown.
           for _, s in pairs(state.sessions) do
             for _, w in ipairs(s.windows or {}) do
-              if s.session_id == args.args.session_id and (not args.args.window_id or w.window_id == args.args.window_id) then
+              if
+                s.session_id == args.args.session_id
+                and (not args.args.window_id or w.window_id == args.args.window_id)
+              then
                 for _, layer in ipairs(w.layers or {}) do
                   for _, block in ipairs(layer.blocks or {}) do
                     block.owner = args.client_id
@@ -256,8 +283,16 @@ end
 local plugin = require("autogroup")
 
 test("pwd parsing accepts plain paths and file URLs", function()
-  assert_eq(plugin._parse_pwd("file://area51.local/Users/nani/.config/rex"), "/Users/nani/.config/rex", "file host")
-  assert_eq(plugin._parse_pwd("file:///Volumes/BLACK/Projects/bbtel"), "/Volumes/BLACK/Projects/bbtel", "file triple")
+  assert_eq(
+    plugin._parse_pwd("file://area51.local/Users/nani/.config/rex"),
+    "/Users/nani/.config/rex",
+    "file host"
+  )
+  assert_eq(
+    plugin._parse_pwd("file:///Volumes/BLACK/Projects/bbtel"),
+    "/Volumes/BLACK/Projects/bbtel",
+    "file triple"
+  )
   assert_eq(plugin._parse_pwd("/Users/nani"), "/Users/nani", "plain")
 end)
 
@@ -266,13 +301,27 @@ test("group names follow git root, home, aliases, and collisions", function()
     ["/Users/dev/code/app/.git/HEAD"] = true,
   }
   local cfg = {
-    _file_exists = function(p) return fake_fs[p] == true end,
+    _file_exists = function(p)
+      return fake_fs[p] == true
+    end,
     aliases = { ["my-long-project-name"] = "short-name" },
   }
-  assert_eq(plugin._group_name_from_cwd("/Users/dev/code/app/src/web", "/Users/dev", cfg), "app", "git subfolder")
+  assert_eq(
+    plugin._group_name_from_cwd("/Users/dev/code/app/src/web", "/Users/dev", cfg),
+    "app",
+    "git subfolder"
+  )
   assert_eq(plugin._group_name_from_cwd("/Users/dev", "/Users/dev", cfg), "Home", "home dir")
-  assert_eq(plugin._group_name_from_cwd("/Users/dev/my-long-project-name", "/Users/dev", cfg), "short-name", "alias")
-  assert_eq(plugin._group_name_from_cwd("file://host/tmp/scratch/", "/Users/dev", cfg), "scratch", "file url")
+  assert_eq(
+    plugin._group_name_from_cwd("/Users/dev/my-long-project-name", "/Users/dev", cfg),
+    "short-name",
+    "alias"
+  )
+  assert_eq(
+    plugin._group_name_from_cwd("file://host/tmp/scratch/", "/Users/dev", cfg),
+    "scratch",
+    "file url"
+  )
 
   local assigned = plugin._assign_group_names({
     { target_dir = "/a/app", base = "app" },
@@ -330,7 +379,11 @@ test("full rewrite groups tabs, keeps order, and leaves user session names", fun
   })
   _G.rex = mock
 
-  local cfg = { _file_exists = function() return false end }
+  local cfg = {
+    _file_exists = function()
+      return false
+    end,
+  }
   local scanned = plugin._scan_workspace("s1", cfg)
   assert_eq(scanned.group_order[1], "proj-a", "first seen group stays first")
   assert_eq(scanned.group_order[2], "proj-b", "second group stays second")
@@ -351,10 +404,18 @@ test("full rewrite groups tabs, keeps order, and leaves user session names", fun
   assert_eq(state.queued[1].args.window_id, "w2", "active window preserved")
   local select_at, destroy_at = nil, nil
   for i, op in ipairs(state.ops) do
-    if op == "session.select" and not select_at then select_at = i end
-    if op == "session.destroy" and not destroy_at then destroy_at = i end
+    if op == "session.select" and not select_at then
+      select_at = i
+    end
+    if op == "session.destroy" and not destroy_at then
+      destroy_at = i
+    end
   end
-  assert_eq(select_at ~= nil and destroy_at ~= nil and select_at < destroy_at, true, "restored focus before destroying an empty session")
+  assert_eq(
+    select_at ~= nil and destroy_at ~= nil and select_at < destroy_at,
+    true,
+    "restored focus before destroying an empty session"
+  )
 end)
 
 test("ignored sessions stay untouched", function()
@@ -386,7 +447,9 @@ test("ignored sessions stay untouched", function()
 
   local cfg = {
     ignore_sessions = { "pinned" },
-    _file_exists = function() return false end,
+    _file_exists = function()
+      return false
+    end,
   }
   local scanned = plugin._scan_workspace("s1", cfg)
   plugin._execute_rewrite(scanned, false, cfg)
@@ -411,8 +474,14 @@ test("default tab names are only relabeled when label_default_tabs is on", funct
       procs = { b1 = { home = "/Users/dev" } },
     })
     _G.rex = mock
-    local cfg = { _file_exists = function() return false end }
-    for k, v in pairs(extra or {}) do cfg[k] = v end
+    local cfg = {
+      _file_exists = function()
+        return false
+      end,
+    }
+    for k, v in pairs(extra or {}) do
+      cfg[k] = v
+    end
     local scanned = plugin._scan_workspace("s1", cfg)
     return plugin._execute_rewrite(scanned, false, cfg), state
   end
@@ -455,7 +524,11 @@ test("setup opens the picker when shortcut_mode is unset", function()
   assert_eq(res.cancelled, true, "esc cancels")
   assert_eq(state.last_pick.items[1].id, "tidy_only", "group action is first")
   assert_eq(state.last_pick.items[1].detail, nil, "no default badge when shortcut_mode is nil")
-  assert_eq(state.last_pick.items[1].subtitle:find("demo(1)", 1, true) ~= nil, true, "first item previews the groups")
+  assert_eq(
+    state.last_pick.items[1].subtitle:find("demo(1)", 1, true) ~= nil,
+    true,
+    "first item previews the groups"
+  )
 end)
 
 test("live grouping keeps the moved tab selected", function()
@@ -490,7 +563,9 @@ test("live grouping keeps the moved tab selected", function()
   _G.rex = mock
 
   local stats = plugin._place({
-    _file_exists = function() return false end,
+    _file_exists = function()
+      return false
+    end,
   }, {
     session_id = "s2",
     block_id = "b2",
@@ -503,10 +578,18 @@ test("live grouping keeps the moved tab selected", function()
   assert_eq(state.transfers[1].window_id, "w2", "moved the tab that changed")
   local select_at, destroy_at = nil, nil
   for i, op in ipairs(state.ops) do
-    if op == "session.select" and not select_at then select_at = i end
-    if op == "session.destroy" and not destroy_at then destroy_at = i end
+    if op == "session.select" and not select_at then
+      select_at = i
+    end
+    if op == "session.destroy" and not destroy_at then
+      destroy_at = i
+    end
   end
-  assert_eq(select_at ~= nil and destroy_at ~= nil and select_at < destroy_at, true, "selected the moved tab before destroying the empty session")
+  assert_eq(
+    select_at ~= nil and destroy_at ~= nil and select_at < destroy_at,
+    true,
+    "selected the moved tab before destroying the empty session"
+  )
 end)
 
 test("shortcut_mode runs without asking", function()
@@ -546,7 +629,11 @@ test("scan keeps block events attached", function()
     procs = { b1 = { home = "/Users/dev" } },
   })
   _G.rex = mock
-  plugin._scan_workspace("s1", { _file_exists = function() return false end })
+  plugin._scan_workspace("s1", {
+    _file_exists = function()
+      return false
+    end,
+  })
   assert_eq(state.attach_scope, "all", "scan must not drop terminal.pwd_changed")
 end)
 
@@ -566,10 +653,18 @@ test("a session that disappears during scan is skipped", function()
     procs = { b1 = { home = "/Users/dev" } },
   })
   _G.rex = mock
-  local scanned = plugin._scan_workspace("s1", { _file_exists = function() return false end })
+  local scanned = plugin._scan_workspace("s1", {
+    _file_exists = function()
+      return false
+    end,
+  })
   assert_eq(scanned ~= nil, true, "scan survived a missing session")
   assert_eq(#scanned.windows, 1, "kept the live tab")
-  plugin._execute_rewrite(scanned, false, { _file_exists = function() return false end })
+  plugin._execute_rewrite(scanned, false, {
+    _file_exists = function()
+      return false
+    end,
+  })
   assert_eq(state.sessions["s1"].label, "demo", "rewrite still grouped the live tab")
 end)
 
@@ -585,7 +680,9 @@ test("empty-session cleanup refuses to destroy a session that gained a tab", fun
       },
     },
     on_view = function(st, args)
-      if args.session_id ~= "s1" then return end
+      if args.session_id ~= "s1" then
+        return
+      end
       seen = seen + 1
       if seen == 2 then
         st.sessions["s1"].windows = { make_win("w1", "b1") }
@@ -616,7 +713,9 @@ test("live grouping rolls back a session created for a failed move", function()
   })
   _G.rex = mock
   local stats = plugin._place({
-    _file_exists = function() return false end,
+    _file_exists = function()
+      return false
+    end,
   }, {
     session_id = "s1",
     block_id = "b1",
@@ -666,7 +765,9 @@ test("live grouping prefers the session that already holds the group", function(
   _G.rex = mock
   local stats = plugin._place({
     cleanup_empty = false,
-    _file_exists = function() return false end,
+    _file_exists = function()
+      return false
+    end,
   }, {
     session_id = "s3",
     block_id = "b3",
@@ -709,10 +810,16 @@ test("disagreeing panes are left in place", function()
     },
   })
   _G.rex = mock
-  local scanned = plugin._scan_workspace("s1", { _file_exists = function() return false end })
+  local scanned = plugin._scan_workspace("s1", {
+    _file_exists = function()
+      return false
+    end,
+  })
   assert_eq(scanned.windows[1].skip, "panes", "marked the split tab")
   local stats = plugin._place({
-    _file_exists = function() return false end,
+    _file_exists = function()
+      return false
+    end,
   }, {
     session_id = "s1",
     block_id = "b1",
@@ -774,15 +881,25 @@ test("rewrite without a shortcut context keeps the visible tab selected", functi
   local dest = nil
   for _, sid in ipairs(state.session_order) do
     local s = state.sessions[sid]
-    if s and s.label == "scratch" then dest = sid end
+    if s and s.label == "scratch" then
+      dest = sid
+    end
   end
   assert_eq(selected.args.session_id, dest, "followed the visible tab into its new group")
   local select_at, destroy_at = nil, nil
   for i, op in ipairs(state.ops) do
-    if op == "session.select" and not select_at then select_at = i end
-    if op == "session.destroy" and not destroy_at then destroy_at = i end
+    if op == "session.select" and not select_at then
+      select_at = i
+    end
+    if op == "session.destroy" and not destroy_at then
+      destroy_at = i
+    end
   end
-  assert_eq(select_at ~= nil and destroy_at ~= nil and select_at < destroy_at, true, "selected the visible tab before destroying inbox")
+  assert_eq(
+    select_at ~= nil and destroy_at ~= nil and select_at < destroy_at,
+    true,
+    "selected the visible tab before destroying inbox"
+  )
 end)
 
 test("live grouping selects the moved tab on the app that accepts Remote Control", function()
@@ -815,7 +932,9 @@ test("live grouping selects the moved tab on the app that accepts Remote Control
   })
   _G.rex = mock
   local stats = plugin._place({
-    _file_exists = function() return false end,
+    _file_exists = function()
+      return false
+    end,
   }, {
     session_id = "s1",
     block_id = "b2",
@@ -833,7 +952,9 @@ test("live grouping selects the moved tab on the app that accepts Remote Control
   local dest = nil
   for _, sid in ipairs(state.session_order) do
     local s = state.sessions[sid]
-    if s and s.label == "Home" then dest = sid end
+    if s and s.label == "Home" then
+      dest = sid
+    end
   end
   assert_eq(selected.args.session_id, dest, "followed the tab into its new group")
 end)

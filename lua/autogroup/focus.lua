@@ -11,7 +11,9 @@ end
 function M.app_client_records()
   local ok, list = pcall(rex.call, "client.list", { kinds = { "app" } })
   local clients = {}
-  if not ok or not list then return clients end
+  if not ok or not list then
+    return clients
+  end
   for _, client in ipairs(list.clients or {}) do
     if client.client_id and client.connection_state ~= "lost" then
       table.insert(clients, client)
@@ -43,19 +45,28 @@ end
 -- Rex.app keeps a claim on every tab it has shown. The window title is the
 -- tab that is actually on screen, in the form "tab - session".
 function M.app_window_title()
-  if not rex.exec then return nil end
+  if not rex.exec then
+    return nil
+  end
   local result = rex.exec({
-    "osascript", "-e",
+    "osascript",
+    "-e",
     'tell application "System Events" to tell process "Rex" to get name of front window',
   })
-  if not result or not result.ok then return nil end
+  if not result or not result.ok then
+    return nil
+  end
   local title = trim(result.stdout)
-  if title == "" then return nil end
+  if title == "" then
+    return nil
+  end
   return title
 end
 
 local function title_matches(title, window_label, session_label)
-  if not title or title == "" then return false end
+  if not title or title == "" then
+    return false
+  end
   session_label = session_label or ""
   window_label = window_label or ""
   if session_label ~= "" and title == session_label then
@@ -116,7 +127,9 @@ local function match_title(title)
       end
     end
   end
-  if #matches == 1 then return matches[1] end
+  if #matches == 1 then
+    return matches[1]
+  end
   return nil
 end
 
@@ -128,7 +141,9 @@ function M.visible_target()
   for _, client in ipairs(M.app_client_records()) do
     apps[client.client_id] = true
   end
-  if not next(apps) then return nil end
+  if not next(apps) then
+    return nil
+  end
 
   -- session.view needs an attached stream. A CLI rewrite has no session yet.
   pcall(rex.call, "session.attach_all", { event_scope = "all" })
@@ -136,7 +151,9 @@ function M.visible_target()
   local title = M.app_window_title()
   if title then
     local matched = match_title(title)
-    if matched then return matched end
+    if matched then
+      return matched
+    end
   end
 
   local owned = owned_targets(apps)
@@ -151,8 +168,12 @@ function M.visible_target()
 end
 
 function M.wait_until_showing(session_id, window_id, timeout)
-  if not session_id then return false end
-  if #M.app_clients() == 0 then return true end
+  if not session_id then
+    return false
+  end
+  if #M.app_clients() == 0 then
+    return true
+  end
   timeout = timeout or 1.5
   local waited = 0
   while waited <= timeout do
@@ -188,7 +209,9 @@ local function perform_probe(app, action)
     args = {},
     timeout_ms = 3000,
   })
-  if not ok then return nil, "probe failed" end
+  if not ok then
+    return nil, "probe failed"
+  end
   return err == nil, err
 end
 
@@ -198,30 +221,40 @@ end
 -- session.expand is the fallback on older apps, and it can unfold a session.
 function M.remote_control_enabled()
   local clients = M.app_clients()
-  if #clients == 0 then return nil end
+  if #clients == 0 then
+    return nil
+  end
   local saw_refusal = false
   for _, app in ipairs(clients) do
     local enabled, err = perform_probe(app, "client.update.status")
-    if enabled == nil then return nil end
+    if enabled == nil then
+      return nil
+    end
     if not enabled and remote_control_refused(err) then
       saw_refusal = true
     elseif not enabled then
       local text = error_text(err)
       if text:find("not_supported", 1, true) or text:find("not supported", 1, true) then
         enabled, err = perform_probe(app, "session.expand")
-        if enabled == nil then return nil end
+        if enabled == nil then
+          return nil
+        end
         if not enabled and remote_control_refused(err) then
           saw_refusal = true
         end
       end
     end
   end
-  if saw_refusal then return false end
+  if saw_refusal then
+    return false
+  end
   return true
 end
 
 local function notify(title, body)
-  if not rex.exec then return end
+  if not rex.exec then
+    return
+  end
   local host = rex.host and rex.host() or nil
   local platform = host and host.platform or nil
   if platform == "macos" or (not platform and io.open("/usr/bin/osascript", "r")) then
@@ -229,7 +262,8 @@ local function notify(title, body)
       return '"' .. tostring(text):gsub("\\", "\\\\"):gsub('"', '\\"') .. '"'
     end
     rex.exec({
-      "osascript", "-e",
+      "osascript",
+      "-e",
       "display notification " .. quote(body) .. " with title " .. quote(title),
     })
     return
@@ -249,7 +283,9 @@ end
 -- Ask Rex.app to show this session and window. Live grouping passes the tab
 -- that just moved. The shortcut passes the tab named by the action context.
 function M.select_on_app(session_id, window_id, collapse_others)
-  if not session_id then return end
+  if not session_id then
+    return
+  end
   local args = { session_id = session_id, window_id = window_id }
   local clients = M.app_clients()
   local selected = false
@@ -273,7 +309,9 @@ function M.select_on_app(session_id, window_id, collapse_others)
       last_err = err or "select failed"
     end
   end
-  if selected then return end
+  if selected then
+    return
+  end
   if #clients > 0 then
     log("warn", "could not keep the current tab selected: " .. tostring(last_err))
     return
@@ -300,7 +338,9 @@ function M.restore(plan, collapse_others)
           break
         end
       end
-      if focus_sid then break end
+      if focus_sid then
+        break
+      end
     end
     if focus_sid then
       pcall(rex.call, "session.focus_window", {

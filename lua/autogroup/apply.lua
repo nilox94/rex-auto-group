@@ -20,8 +20,12 @@ end
 -- session.destroy closes every tab in the session. Check twice so a tab that
 -- arrived after the first view is not killed with the empty session.
 local function destroy_empty_session(session_id)
-  if not session_empty(session_id) then return false end
-  if not session_empty(session_id) then return false end
+  if not session_empty(session_id) then
+    return false
+  end
+  if not session_empty(session_id) then
+    return false
+  end
   local _, err = rex.call("session.destroy", { session_id = session_id })
   return not err
 end
@@ -127,7 +131,9 @@ local function find_window_for_block(plan, session_id, block_id, window_id)
       return win
     end
   end
-  if not block_id then return nil end
+  if not block_id then
+    return nil
+  end
   local view = rex.call("session.view", { session_id = session_id })
   for _, win in ipairs((view and view.windows) or {}) do
     if scan.window_contains_block(win, block_id) then
@@ -153,7 +159,9 @@ end
 
 local function session_matches_group(plan, session_id, group)
   local windows = session_windows(plan, session_id)
-  if #windows == 0 then return false end
+  if #windows == 0 then
+    return false
+  end
   for _, win in ipairs(windows) do
     if win.skip or win.group ~= group then
       return false
@@ -176,14 +184,18 @@ local function session_labeled(plan, label)
 end
 
 local function destroy_if_empty(session_id, cfg, stats)
-  if cfg.cleanup_empty == false then return end
+  if cfg.cleanup_empty == false then
+    return
+  end
   if destroy_empty_session(session_id) then
     stats.destroyed = stats.destroyed + 1
   end
 end
 
 local function maybe_label_window(cfg, win, session_id, group, stats)
-  if not plan_mod.label_default_tabs(cfg) then return end
+  if not plan_mod.label_default_tabs(cfg) then
+    return
+  end
   if names.is_default_window_label(win.label) and win.label ~= group then
     local _, err = rex.call("session.set_window_label", {
       session_id = session_id,
@@ -245,7 +257,11 @@ function M.place(cfg, ctx, ev)
         break
       end
     end
-    if current and names.is_auto_session_label(current.label) and session_matches_group(scanned, win.session_id, win.group) then
+    if
+      current
+      and names.is_auto_session_label(current.label)
+      and session_matches_group(scanned, win.session_id, win.group)
+    then
       local _, rename_err = rex.call("session.set_label", {
         session_id = win.session_id,
         label = win.group,

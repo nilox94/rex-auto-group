@@ -6,24 +6,9 @@
 --  License: MIT
 -- ============================================================================
 
-local function plugin_root()
-  local info = debug.getinfo(1, "S")
-  local src = info and info.source
-  if src and src:sub(1, 1) == "@" then
-    local path = src:sub(2)
-    return path:match("^(.*)/[^/]+$") or "."
-  end
-  local config_home = os.getenv("XDG_CONFIG_HOME")
-  if config_home and config_home ~= "" then
-    return config_home .. "/rex"
-  end
-  local home = os.getenv("HOME")
-  return (home and home ~= "" and (home .. "/.config/rex")) or "."
-end
-
-local root = plugin_root()
-package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. package.path
-
+-- Load with require("autogroup"). Modules are required by absolute name, so
+-- the directory holding this one must be on package.path: Rex's config folder
+-- for a manual install, or the module tree a plugin manager adds while it loads.
 local strings = require("autogroup.strings")
 local scan = require("autogroup.scan")
 local plan_mod = require("autogroup.plan")
@@ -131,11 +116,11 @@ function M._run(cfg, ctx, args)
 
   if not mode then
     local preview = plan_mod.format_preview(scanned, cfg)
-    local choice = rex.ui.pick{
+    local choice = rex.ui.pick({
       title = t.pick_title,
       placeholder = t.pick_placeholder,
       items = build_picker_items(preview, cfg, t),
-    }
+    })
     if not choice then
       return { cancelled = true }
     end
@@ -165,16 +150,12 @@ function M._run(cfg, ctx, args)
   return stats
 end
 
-function M.watch(cfg)
-  watch.listen(cfg)
-end
-
 function M.setup(opts)
   local cfg = opts or {}
   local t = strings.resolve(cfg.locale)
   local key = (cfg.key == nil) and "shift+cmd+o" or cfg.key
 
-  rex.action{
+  rex.action({
     name = "autogroup",
     title = t.action_title,
     description = t.action_desc,
@@ -186,7 +167,7 @@ function M.setup(opts)
     run = function(ctx, args)
       return M._run(cfg, ctx, args)
     end,
-  }
+  })
 
   if key and key ~= "" and key ~= false then
     rex.bind(key, "autogroup")
@@ -195,18 +176,6 @@ function M.setup(opts)
   if rex.args == nil and not watch.is_config_check() then
     watch.sync(cfg, true)
   end
-end
-
-local chunk = debug and debug.getinfo and debug.getinfo(1, "S")
-if chunk and chunk.what == "main" and rex then
-  local cfg = {}
-  if rex.args then
-    for k, v in pairs(rex.args) do
-      cfg[k] = v
-    end
-  end
-  M.watch(cfg)
-  return
 end
 
 return M

@@ -71,7 +71,12 @@ function M.build_actions(plan, cfg)
         local best_sid, best_count = nil, 0
         for sid, count in pairs(g.source_session_counts) do
           local s = session_by_id(plan, sid)
-          if s and not claimed[sid] and names.is_auto_session_label(s.label) and count > best_count then
+          if
+            s
+            and not claimed[sid]
+            and names.is_auto_session_label(s.label)
+            and count > best_count
+          then
             best_sid = sid
             best_count = count
           end
