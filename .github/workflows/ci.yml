@@ -15,6 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # mise builds Lua 5.1 from source, which needs the readline headers.
+      - run: sudo apt-get update && sudo apt-get install --yes libreadline-dev
+
       # Installs the tools pinned in mise.toml, so CI and a laptop use the same versions.
       - uses: jdx/mise-action@v2
 
