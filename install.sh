@@ -121,19 +121,20 @@ install() {
 	check_machine
 	check_places
 	version=$(latest_release)
-	if [ -d "$checkout" ]; then
-		if has_local_work; then
-			fail "$checkout has changes of yours, so it stays as it is."
-		fi
-		if [ -n "$version" ]; then
-			git -C "$checkout" fetch --quiet origin "refs/tags/$version:refs/tags/$version" || fail "$checkout could not be updated."
-			git -C "$checkout" checkout --quiet --detach "$version" || fail "$checkout could not be updated."
-		else
-			git -C "$checkout" pull --quiet --ff-only origin main || fail "$checkout could not be updated."
-		fi
-	else
+	if [ ! -d "$checkout" ]; then
 		mkdir -p "$(dirname "$checkout")"
-		git -c advice.detachedHead=false clone --quiet --single-branch --branch "${version:-main}" "$REPO" "$checkout" || fail "$REPO could not be cloned."
+		# Cloning an annotated tag with --branch makes git warn, so clone main and move to the tag.
+		git clone --quiet --single-branch --branch main "$REPO" "$checkout" || fail "$REPO could not be cloned."
+	fi
+	if has_local_work; then
+		fail "$checkout has changes of yours, so it stays as it is."
+	fi
+	if [ -n "$version" ]; then
+		git -C "$checkout" fetch --quiet origin "refs/tags/$version:refs/tags/$version" || fail "$checkout could not be updated."
+		git -c advice.detachedHead=false -C "$checkout" checkout --quiet --detach "$version" || fail "$checkout could not be updated."
+	else
+		git -C "$checkout" checkout --quiet main || fail "$checkout could not be updated."
+		git -C "$checkout" pull --quiet --ff-only origin main || fail "$checkout could not be updated."
 	fi
 	mkdir -p "$folder"
 	is_our_link || ln -s "$target" "$link"

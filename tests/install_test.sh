@@ -45,7 +45,7 @@ setup_case() {
 	git_quiet -C "$remote" init --quiet
 	git_quiet -C "$remote" add -A
 	git_quiet -C "$remote" commit --quiet -m first
-	git_quiet -C "$remote" tag v0.1.0
+	git_quiet -C "$remote" tag -a v0.1.0 -m v0.1.0
 	printf '#!/bin/sh\nexit 0\n' >"$base/bin/rex"
 	chmod +x "$base/bin/rex"
 }
@@ -75,6 +75,8 @@ test_fresh_install() {
 		fail "$name" "link points at $(readlink "$config_dir/autogroup")"
 	elif [ "$(count_marked)" != 1 ]; then
 		fail "$name" "init.lua has $(count_marked) marked lines"
+	elif grep -q "warning" "$base/out"; then
+		fail "$name" "git warned: $(grep warning "$base/out")"
 	elif [ "$(git -C "$checkout" describe --tags --exact-match 2>/dev/null)" != v0.1.0 ]; then
 		fail "$name" "checkout is not at v0.1.0"
 	else
@@ -90,7 +92,7 @@ test_update() {
 		return
 	}
 	git_quiet -C "$remote" commit --quiet --allow-empty -m second
-	git_quiet -C "$remote" tag v0.2.0
+	git_quiet -C "$remote" tag -a v0.2.0 -m v0.2.0
 	if ! run_install; then
 		fail "$name" "second run failed: $(cat "$base/out")"
 	elif [ "$(count_marked)" != 1 ]; then
